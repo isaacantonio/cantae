@@ -1,0 +1,11 @@
+{
+  "frameMs": 20,
+  "wordToleranceS": 0.2,
+  "lineEntryWindowS": 0.4,
+  "wordVoicedFraction": 0.5,
+  "pitchFullSemitones": 1,
+  "pitchHalfSemitones": 2,
+  "timingPoints": 700,
+  "pitchPoints": 300,
+  "wordsBonusPoints": 300
+}
