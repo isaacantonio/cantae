@@ -94,7 +94,7 @@ Os parâmetros ficam em [`config/scoring.json`](config/scoring.json).
 
 ```powershell
 uv run pytest            # testes do servidor
-node --test web/tests/   # testes do navegador
+node --test "web/tests/*.test.mjs"   # testes do navegador
 ```
 
 Estrutura:
