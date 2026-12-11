@@ -59,6 +59,14 @@ uv sync
 uv sync --extra ai
 ```
 
+> **Windows e caminhos longos:** as bibliotecas da GPU do PyTorch não carregam se o caminho do ambiente Python passar de 260 caracteres. Mantenha o projeto em uma pasta de caminho curto (ex.: `C:\dev\cantae`) ou defina um ambiente fora dele:
+>
+> ```powershell
+> $env:UV_PROJECT_ENVIRONMENT = "$env:USERPROFILE\.cantae\venv"
+> ```
+
+Na primeira preparação, os modelos de IA (~1 GB) são baixados automaticamente e ficam em cache.
+
 ## ▶️ Uso
 
 ```powershell

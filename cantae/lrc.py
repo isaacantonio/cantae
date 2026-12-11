@@ -6,6 +6,9 @@ import re
 from dataclasses import dataclass
 
 import httpx
+from rapidfuzz import fuzz
+
+from cantae.textmatch import normalize_words
 
 LRCLIB_URL = "https://lrclib.net/api/search"
 USER_AGENT = "Cantae/0.1 (karaoke local)"
@@ -36,17 +39,29 @@ def lrc_to_text(text: str) -> str:
     return "\n".join(line for _, line in parse_lrc(text) if line)
 
 
+def _similar(a: str, b: str | None, minimum: int) -> bool:
+    if not b:
+        return False
+    na, nb = " ".join(normalize_words(a)), " ".join(normalize_words(b))
+    return fuzz.token_set_ratio(na, nb) >= minimum and fuzz.ratio(na, nb) >= minimum - 30
+
+
 def search_lrclib(artist: str | None, title: str, client: httpx.Client | None = None) -> LrcResult | None:
-    """Busca a letra no LRCLIB. Qualquer falha (rede, formato) retorna None."""
-    params = {"track_name": title}
-    if artist:
-        params["artist_name"] = artist
+    """Busca a letra no LRCLIB, aceitando só resultados com título e artista compatíveis.
+
+    Sem artista a busca é ambígua demais e não é feita. Qualquer falha retorna None.
+    """
+    if not artist:
+        return None
+    params = {"track_name": title, "artist_name": artist}
     own = client is None
     client = client or httpx.Client(timeout=10, headers={"User-Agent": USER_AGENT})
     try:
         r = client.get(LRCLIB_URL, params=params)
         r.raise_for_status()
         for item in r.json():
+            if not (_similar(title, item.get("trackName"), 80) and _similar(artist, item.get("artistName"), 70)):
+                continue
             plain, synced = item.get("plainLyrics"), item.get("syncedLyrics")
             if plain or synced:
                 return LrcResult(plain=plain, synced=synced)

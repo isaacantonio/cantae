@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Músicas — Cantaê!</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Canta<span>ê!</span></div>
+    <nav><a href="/">Jogar</a><a href="/prep.html" class="active">Músicas</a><a href="/mictest.html">Teste de microfone</a></nav>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>Adicionar músicas</h2>
+      <p class="muted">Cole um link do YouTube por linha, ou envie arquivos de áudio. Espaço livre em disco: <b id="disk">—</b></p>
+      <textarea id="links" style="min-height:90px" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="add-links">Adicionar links</button>
+        <input type="file" id="files" accept="audio/*" multiple>
+        <button class="secondary" id="add-files">Enviar arquivos</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Fila de preparação</h2>
+      <table class="list">
+        <thead><tr><th>Origem</th><th>Música</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="jobs"><tr><td colspan="4" class="muted">Nenhuma música na fila.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="panel hidden" id="lyrics-panel">
+      <h2>Revisar a letra</h2>
+      <p class="muted">Uma linha da letra por linha do texto. Linhas em branco são ignoradas.</p>
+      <div class="row">
+        <label>Artista <input id="ly-artist"></label>
+        <label>Título <input id="ly-title"></label>
+      </div>
+      <p></p>
+      <textarea id="ly-text"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="ly-confirm">Confirmar e alinhar</button>
+        <button class="secondary" id="ly-cancel">Fechar</button>
+        <span class="muted" id="ly-error"></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Biblioteca</h2>
+      <table class="list">
+        <thead><tr><th>Música</th><th>Artista</th><th>Duração</th><th></th></tr></thead>
+        <tbody id="songs"></tbody>
+      </table>
+    </section>
+
+    <section class="panel hidden" id="preview-panel">
+      <h2>Prévia: <span id="pv-title"></span></h2>
+      <div class="lyrics" style="text-align:center; padding:20px 0">
+        <div class="lyric-line" id="pv-current" style="font-size:36px"></div>
+        <div class="lyric-line next" id="pv-next" style="font-size:22px"></div>
+      </div>
+      <div class="row">
+        <button id="pv-play">Tocar</button>
+        <button class="secondary" id="pv-stop">Parar</button>
+        <label>Ajuste da letra: <input type="range" id="pv-sync" min="-1000" max="1000" step="10" style="width:260px"> <b id="pv-sync-val">0</b> ms</label>
+        <button class="secondary" id="pv-save">Salvar ajuste</button>
+      </div>
+      <p class="muted">Valor positivo atrasa a letra; negativo adianta.</p>
+    </section>
+  </main>
+  <script type="module" src="/js/prep.js"></script>
+</body>
+</html>

@@ -21,12 +21,29 @@ def test_search_lrclib_returns_first_with_lyrics():
         assert request.url.path == "/api/search"
         assert request.url.params["artist_name"] == "Artista"
         return httpx.Response(200, json=[
-            {"plainLyrics": None, "syncedLyrics": None},
-            {"plainLyrics": "A\nB", "syncedLyrics": "[00:01.00]A\n[00:02.00]B"},
+            {"trackName": "Música", "artistName": "Artista", "plainLyrics": None, "syncedLyrics": None},
+            {"trackName": "Outra Coisa", "artistName": "Artista", "plainLyrics": "X", "syncedLyrics": None},
+            {"trackName": "Musica (Ao Vivo)", "artistName": "Artista", "plainLyrics": "A\nB", "syncedLyrics": "[00:01.00]A\n[00:02.00]B"},
         ])
 
     r = search_lrclib("Artista", "Música", client=_client(handler))
     assert r == LrcResult(plain="A\nB", synced="[00:01.00]A\n[00:02.00]B")
+
+
+def test_search_lrclib_rejects_unrelated_results():
+    def handler(request):
+        return httpx.Response(200, json=[
+            {"trackName": "Mix Mix Mix", "artistName": "Kids Songs", "plainLyrics": "x", "syncedLyrics": None},
+        ])
+
+    assert search_lrclib("Artista", "Mix", client=_client(handler)) is None
+
+
+def test_search_lrclib_requires_artist():
+    def handler(request):
+        raise AssertionError("não deveria consultar sem artista")
+
+    assert search_lrclib(None, "Música", client=_client(handler)) is None
 
 
 def test_search_lrclib_network_error_returns_none():
@@ -37,4 +54,4 @@ def test_search_lrclib_network_error_returns_none():
 
 
 def test_search_lrclib_empty_result_returns_none():
-    assert search_lrclib(None, "Música", client=_client(lambda r: httpx.Response(200, json=[]))) is None
+    assert search_lrclib("Artista", "Música", client=_client(lambda r: httpx.Response(200, json=[]))) is None

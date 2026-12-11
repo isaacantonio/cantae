@@ -140,8 +140,9 @@ export class AudioEngine {
 
   /** Toca o buffer a partir de agora (+ pequena folga). Retorna o tempo de início no AudioContext. */
   async play(buffer, { offset = 0 } = {}) {
-    await this.ctx.resume();
     this.stop();
+    this.songStart = null;
+    await this.ctx.resume();
     this.player = this.ctx.createBufferSource();
     this.player.buffer = buffer;
     this.player.connect(this.ctx.destination);
