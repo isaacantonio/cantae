@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Teste de microfone — Cantaê!</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Canta<span>ê!</span></div>
+    <nav><a href="/">Jogar</a><a href="/prep.html">Músicas</a><a href="/mictest.html" class="active">Teste de microfone</a></nav>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>1. Microfone e cenário</h2>
+      <div class="row">
+        <label for="device">Microfone</label>
+        <select id="device"></select>
+        <label><input type="radio" name="scenario" value="A" checked> A — microfone na caixa</label>
+        <label><input type="radio" name="scenario" value="B"> B — microfone no computador</label>
+        <button id="open">Abrir microfone</button>
+      </div>
+      <p class="muted" id="scenario-help"></p>
+    </section>
+
+    <section class="panel">
+      <h2>2. O que o computador está ouvindo</h2>
+      <div class="meter"><div class="fill" id="level"></div><div class="mark" id="threshold-mark"></div></div>
+      <div class="row" style="margin-top:14px; gap:28px">
+        <div>Nível: <b id="level-num">—</b></div>
+        <div>Limiar de voz: <b id="threshold">—</b></div>
+        <div>Voz: <span class="pill" id="voiced">—</span></div>
+        <div>Nota: <span class="big" id="note">—</span></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <label><input type="checkbox" id="monitor"> Devolver voz para a caixa (cenário B)</label>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <h2>3. Atraso (latência)</h2>
+        <p class="muted">Aumente o volume da caixa. No cenário B, segure o microfone perto da caixa.</p>
+        <button id="latency">Medir atraso</button>
+        <p>Resultado: <b id="latency-out">—</b></p>
+      </div>
+      <div class="panel">
+        <h2>4. Ruído com música</h2>
+        <p class="muted">Toque um áudio de teste (opcional) e fique em silêncio durante a medição.</p>
+        <div class="row">
+          <input type="file" id="testfile" accept="audio/*">
+          <button class="secondary" id="play">Tocar</button>
+          <button class="secondary" id="stop">Parar</button>
+        </div>
+        <p></p>
+        <button id="noise">Medir ruído (4 s)</button>
+        <p>Ruído médio: <b id="noise-out">—</b></p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Como avaliar</h2>
+      <ul class="muted">
+        <li>Com a música tocando e ninguém cantando, o indicador <b>Voz</b> deve ficar em “não”.</li>
+        <li>Cantando, o indicador deve ir para “sim” e a nota acompanhar a melodia.</li>
+        <li>No cenário A, o cancelamento de eco do Chrome remove a música que o próprio navegador toca. Compare o nível com e sem música.</li>
+      </ul>
+    </section>
+  </main>
+  <script type="module" src="/js/mictest.js"></script>
+</body>
+</html>

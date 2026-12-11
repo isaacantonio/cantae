@@ -64,6 +64,20 @@ export function detectPitch(buf, sampleRate, threshold = 0.15) {
   return sampleRate / better;
 }
 
+const NOTE_NAMES = ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"];
+
+/** Nome da nota mais próxima (ex.: "Lá4"). */
+export function noteName(hz) {
+  const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+  return `${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+/** Diferença com sinal em semitons de `hz` para `ref`, ignorando a oitava (-6 a +6). */
+export function signedSemitones(hz, ref) {
+  const d = 12 * Math.log2(hz / ref);
+  return d - 12 * Math.round(d / 12);
+}
+
 /** Distância em semitons entre duas frequências, ignorando a oitava (0 a 6). */
 export function semitoneDistance(fA, fB) {
   const d = 12 * Math.log2(fB / fA);
