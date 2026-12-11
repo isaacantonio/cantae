@@ -1,0 +1,108 @@
+from pathlib import Path
+
+from cantae.library import Line, Melody, Word, load_song
+from cantae.prep.download import Fetched, guess_artist_title
+from cantae.prep.jobs import JobQueue
+
+
+class FakeSteps:
+    def __init__(self, lyrics="Primeira linha\nSegunda linha", fail_on=None):
+        self.lyrics = lyrics
+        self.fail_on = fail_on
+
+    def fetch(self, source, workdir: Path) -> Fetched:
+        if source == self.fail_on:
+            raise RuntimeError("Vídeo indisponível")
+        wav = workdir / "audio.wav"
+        wav.write_bytes(b"orig")
+        return Fetched(wav=wav, title="Música", artist="Artista", thumbnail=None, duration_s=30.0)
+
+    def separate(self, wav, outdir):
+        inst, voc = outdir / "no_vocals.wav", outdir / "vocals.wav"
+        inst.write_bytes(b"inst")
+        voc.write_bytes(b"voc")
+        return inst, voc
+
+    def find_lyrics(self, artist, title, vocals):
+        return self.lyrics
+
+    def language(self, vocals):
+        return "pt"
+
+    def align(self, vocals, lines, language):
+        return [Line(start=i, end=i + 1, text=t, words=[Word(text=t, start=i, end=i + 1)]) for i, t in enumerate(lines)]
+
+    def melody(self, vocals):
+        return Melody(hop_s=0.01, hz=[0.0, 220.0])
+
+
+def make_queue(settings, steps):
+    return JobQueue(settings.library_dir, settings.temp_dir / "prep", steps, autostart=False)
+
+
+def test_happy_path(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("https://youtu.be/x")
+    q.run_pending()
+    job = q.get(job.id)
+    assert job.state == "awaiting_lyrics"
+    assert job.suggestion == "Primeira linha\nSegunda linha"
+    assert (job.artist, job.title) == ("Artista", "Música")
+
+    q.confirm_lyrics(job.id, "Artista", "Música", "Primeira linha\n\nSegunda linha\n")
+    q.run_pending()
+    job = q.get(job.id)
+    assert job.state == "done", job.message
+    song = load_song(settings.library_dir, job.song_id)
+    assert [l.text for l in song.lines] == ["Primeira linha", "Segunda linha"]
+    assert song.language == "pt"
+    assert (settings.library_dir / job.song_id / "instrumental.wav").read_bytes() == b"inst"
+    assert not (settings.temp_dir / "prep" / job.id).exists()
+
+
+def test_error_does_not_block_queue(settings):
+    q = make_queue(settings, FakeSteps(fail_on="ruim"))
+    bad = q.submit("ruim")
+    good = q.submit("bom")
+    q.run_pending()
+    assert q.get(bad.id).state == "error"
+    assert "indisponível" in q.get(bad.id).message
+    assert q.get(good.id).state == "awaiting_lyrics"
+
+
+def test_no_lyrics_found(settings):
+    q = make_queue(settings, FakeSteps(lyrics=None))
+    job = q.submit("x")
+    q.run_pending()
+    assert q.get(job.id).state == "awaiting_lyrics"
+    assert q.get(job.id).suggestion is None
+
+
+def test_duplicate_song_id_gets_suffix(settings):
+    q = make_queue(settings, FakeSteps())
+    ids = []
+    for _ in range(2):
+        job = q.submit("x")
+        q.run_pending()
+        q.confirm_lyrics(job.id, "Artista", "Música", "a")
+        q.run_pending()
+        ids.append(q.get(job.id).song_id)
+    assert ids == ["artista-musica", "artista-musica-2"]
+
+
+def test_confirm_with_empty_lyrics_is_rejected(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("x")
+    q.run_pending()
+    try:
+        q.confirm_lyrics(job.id, "A", "B", "  \n ")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("esperava ValueError")
+
+
+def test_guess_artist_title():
+    assert guess_artist_title("Artista - Música (Official Video)", "x") == ("Artista", "Música")
+    assert guess_artist_title("Música [Lyrics]", "Artista - Topic") == ("Artista", "Música")
+    assert guess_artist_title("Música (Clipe Oficial)", None) == (None, "Música")

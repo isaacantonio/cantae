@@ -1,0 +1,59 @@
+"""Transcrição (faster-whisper) e alinhamento palavra a palavra (stable-ts)."""
+
+from __future__ import annotations
+
+import functools
+import threading
+from pathlib import Path
+
+from cantae.library import Line, Word
+from cantae.prep.ai import torch_device, whisper_model_name
+
+_lock = threading.Lock()
+
+
+@functools.cache
+def _faster_whisper():
+    device = torch_device()
+    from faster_whisper import WhisperModel
+
+    return WhisperModel(whisper_model_name(), device=device, compute_type="float16" if device == "cuda" else "int8")
+
+
+@functools.cache
+def _stable_ts():
+    device = torch_device()
+    import stable_whisper
+
+    return stable_whisper.load_model(whisper_model_name(), device=device)
+
+
+def transcribe_text(audio: Path, language: str | None = None) -> tuple[str, str]:
+    """Transcreve sem dicas de letra. Retorna (idioma, texto com uma linha por segmento)."""
+    with _lock:
+        segments, info = _faster_whisper().transcribe(
+            str(audio), language=language, beam_size=1, vad_filter=False, condition_on_previous_text=False
+        )
+        text = "\n".join(s.text.strip() for s in segments if s.text.strip())
+    return info.language, text
+
+
+def detect_language(audio: Path) -> str:
+    with _lock:
+        _segments, info = _faster_whisper().transcribe(str(audio), beam_size=1)
+    return info.language
+
+
+def align(vocals: Path, lines: list[str], language: str) -> list[Line]:
+    """Alinha a letra confirmada à voz isolada, mantendo uma linha por linha de texto."""
+    with _lock:
+        result = _stable_ts().align(str(vocals), "\n".join(lines), language=language, original_split=True)
+    segments = [s for s in result.segments if s.words]
+    out: list[Line] = []
+    for i, seg in enumerate(segments):
+        words = [Word(text=w.word.strip(), start=round(w.start, 3), end=round(w.end, 3)) for w in seg.words if w.word.strip()]
+        if not words:
+            continue
+        text = lines[i] if len(segments) == len(lines) else seg.text.strip()
+        out.append(Line(start=words[0].start, end=words[-1].end, text=text, words=words))
+    return out
