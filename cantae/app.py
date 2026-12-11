@@ -2,22 +2,164 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+import re
+import shutil
+import threading
+import uuid
 
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from cantae.library import list_songs, load_song, save_song, song_dir
+from cantae.prep.jobs import JobQueue
+from cantae.results import append_result
 from cantae.settings import Settings, get_settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+class SourceIn(BaseModel):
+    source: str
+
+
+class LyricsIn(BaseModel):
+    artist: str | None = None
+    title: str
+    text: str
+
+
+class SyncIn(BaseModel):
+    syncOffsetMs: int
+
+
+class VerifyIn(BaseModel):
+    songId: str
+    scenario: str
+
+
+def _real_jobs(settings: Settings) -> JobQueue:
+    from cantae.prep.steps import RealSteps
+
+    return JobQueue(settings.library_dir, settings.temp_dir / "prep", RealSteps())
+
+
+def _real_verifier(settings: Settings):
+    from cantae.verify import VerifySessions
+
+    def transcribe(path, language):
+        from cantae.prep.lyrics_ai import transcribe_text
+
+        return transcribe_text(path, language)[1]
+
+    def isolate(src, dst):
+        from cantae.prep.separate import isolate_vocals
+
+        return isolate_vocals(src, dst)
+
+    def warm_up():
+        try:
+            from cantae.prep.lyrics_ai import _faster_whisper
+            from cantae.prep.separate import _model
+
+            _faster_whisper()
+            _model()
+            print("Cantaê!: modelos de verificação carregados.")
+        except Exception as exc:  # sem extra "ai" instalado, a verificação fica indisponível
+            print(f"Cantaê!: modelos de IA indisponíveis ({exc}).")
+
+    threading.Thread(target=warm_up, daemon=True).start()
+    return VerifySessions(settings.temp_dir, transcribe, isolate=isolate, bonus_points=settings.scoring()["wordsBonusPoints"])
+
+
+def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> FastAPI:
     settings = settings or get_settings()
     settings.ensure_dirs()
+    jobs = jobs or _real_jobs(settings)
+    verifier = verifier or _real_verifier(settings)
 
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
 
+    def _song_or_404(song_id: str):
+        if not re.fullmatch(r"[a-z0-9-]+", song_id) or not (song_dir(settings.library_dir, song_id) / "song.json").is_file():
+            raise HTTPException(404, "Música não encontrada")
+        return load_song(settings.library_dir, song_id)
+
     @app.get("/api/config")
     def config() -> dict:
         return settings.scoring()
+
+    # ---------- biblioteca ----------
+    @app.get("/api/songs")
+    def songs() -> list[dict]:
+        return list_songs(settings.library_dir)
+
+    @app.get("/api/songs/{song_id}")
+    def song(song_id: str) -> dict:
+        return _song_or_404(song_id).model_dump(by_alias=True)
+
+    @app.patch("/api/songs/{song_id}")
+    def patch_song(song_id: str, body: SyncIn) -> dict:
+        s = _song_or_404(song_id)
+        s.sync_offset_ms = body.syncOffsetMs
+        save_song(s, settings.library_dir)
+        return {"ok": True}
+
+    # ---------- preparação ----------
+    @app.get("/api/prep/jobs")
+    def list_jobs() -> list[dict]:
+        return [j.to_dict() for j in jobs.list()]
+
+    @app.post("/api/prep/jobs")
+    def submit(body: SourceIn) -> dict:
+        if not body.source.strip():
+            raise HTTPException(400, "Informe um link ou arquivo.")
+        return jobs.submit(body.source).to_dict()
+
+    @app.post("/api/prep/upload")
+    async def upload(file: UploadFile) -> dict:
+        name = re.sub(r"[^\w.\- ]", "_", file.filename or "audio")
+        folder = settings.temp_dir / "uploads" / uuid.uuid4().hex[:8]
+        folder.mkdir(parents=True)
+        dest = folder / name
+        with dest.open("wb") as f:
+            shutil.copyfileobj(file.file, f)
+        return jobs.submit(str(dest)).to_dict()
+
+    @app.post("/api/prep/jobs/{job_id}/lyrics")
+    def confirm(job_id: str, body: LyricsIn) -> dict:
+        try:
+            return jobs.confirm_lyrics(job_id, body.artist, body.title, body.text).to_dict()
+        except KeyError:
+            raise HTTPException(404, "Job não encontrado")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/api/system/disk")
+    def disk() -> dict:
+        free = shutil.disk_usage(settings.data_dir).free
+        return {"freeGb": round(free / 1024**3, 1)}
+
+    # ---------- verificação e resultados ----------
+    @app.post("/api/verify")
+    def verify_start(body: VerifyIn) -> dict:
+        s = _song_or_404(body.songId)
+        return {"sessionId": verifier.start(s, "A" if body.scenario == "A" else "B")}
+
+    @app.post("/api/verify/{sid}/lines/{index}")
+    async def verify_line(sid: str, index: int, request: Request) -> dict:
+        accepted = verifier.add_line(sid, index, await request.body())
+        return {"accepted": accepted}
+
+    @app.post("/api/verify/{sid}/finish")
+    def verify_finish(sid: str) -> dict:
+        try:
+            return verifier.finish(sid)
+        except KeyError:
+            raise HTTPException(404, "Sessão não encontrada")
+
+    @app.post("/api/results")
+    def results(record: dict) -> dict:
+        return append_result(settings.results_file, record)
 
     app.mount("/library", StaticFiles(directory=settings.library_dir), name="library")
     app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")

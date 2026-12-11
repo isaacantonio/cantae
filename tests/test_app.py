@@ -1,10 +1,18 @@
 from fastapi.testclient import TestClient
 
 from cantae.app import create_app
+from cantae.prep.jobs import JobQueue
+from tests.test_api import FakeVerifier
+from tests.test_jobs import FakeSteps
+
+
+def create_test_app(settings):
+    jobs = JobQueue(settings.library_dir, settings.temp_dir / "prep", FakeSteps(), autostart=False)
+    return create_app(settings, jobs=jobs, verifier=FakeVerifier())
 
 
 def test_config_endpoint(settings):
-    client = TestClient(create_app(settings))
+    client = TestClient(create_test_app(settings))
     body = client.get("/api/config").json()
     assert body["timingPoints"] == 700
     assert body["pitchPoints"] == 300
@@ -12,7 +20,7 @@ def test_config_endpoint(settings):
 
 
 def test_serves_web_index(settings):
-    client = TestClient(create_app(settings))
+    client = TestClient(create_test_app(settings))
     r = client.get("/")
     assert r.status_code == 200
     assert "Cantaê!" in r.text
