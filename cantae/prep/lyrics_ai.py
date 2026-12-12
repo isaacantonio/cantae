@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cantae.library import Line, Word
 from cantae.prep.ai import torch_device, whisper_model_name
+from cantae.prep.timing import tidy_lines
 
 _lock = threading.Lock()
 
@@ -56,4 +57,4 @@ def align(vocals: Path, lines: list[str], language: str) -> list[Line]:
             continue
         text = lines[i] if len(segments) == len(lines) else seg.text.strip()
         out.append(Line(start=words[0].start, end=words[-1].end, text=text, words=words))
-    return out
+    return tidy_lines(out)
