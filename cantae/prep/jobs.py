@@ -232,6 +232,9 @@ class JobQueue:
                 job.state, job.message, job.lyrics = "queued", "Na fila (retomada)", None
                 self._pending.append(job.id)
             self._jobs[job.id] = job
+        finished = [j.id for j in self._jobs.values() if j.state in ("done", "error")]
+        for old in finished[:-30]:  # guarda só os 30 últimos concluídos
+            del self._jobs[old]
         self._save()
 
     # ---------- interno ----------
