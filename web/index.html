@@ -51,45 +51,54 @@
 
   <!-- Biblioteca -->
   <main id="screen-library" class="hidden">
-    <div class="hero">
-      <h1>Hoje é dia de soltar a voz!</h1>
-      <p>Escolha sua música, chame os amigos e faça a festa.</p>
+    <div class="hero hero-row">
+      <div>
+        <h1>Hoje é dia de soltar a voz!</h1>
+        <p>Escolha sua música, chame os amigos e faça a festa.</p>
+      </div>
+      <button class="secondary" id="btn-remote" title="Controlar pelo celular">📱 Controlar pelo celular</button>
     </div>
-    <section class="panel">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">Escolha a música</h2>
+
+    <section class="panel remote-box hidden" id="remote-box">
+      <div id="remote-qr"></div>
+      <div>
+        <h2 style="margin-top:0">Controle pelo celular</h2>
+        <p class="muted" id="remote-text"></p>
+        <p><code id="remote-url"></code></p>
         <div class="row">
-          <input id="search" type="search" placeholder="🔎 Buscar música ou artista" style="min-width:260px">
-          <button class="secondary" id="btn-remote" title="Controlar pelo celular">📱 Celular</button>
+          <button class="secondary" id="btn-remote-switch">🔄 Trocar celular</button>
+          <button class="secondary" id="btn-remote-close">Fechar</button>
         </div>
       </div>
-      <div class="remote-box hidden" id="remote-box">
-        <div id="remote-qr"></div>
-        <div>
-          <h3 style="margin-top:0">Controle pelo celular</h3>
-          <p class="muted" id="remote-text"></p>
-          <p><code id="remote-url"></code></p>
-          <div class="row">
-            <button class="secondary" id="btn-remote-switch">🔄 Trocar celular</button>
-            <button class="secondary" id="btn-remote-close">Fechar</button>
-          </div>
-        </div>
-      </div>
-      <div class="row" style="margin-top:16px">
-        <label for="singer">Quem vai cantar?</label>
-        <input id="singer" list="players" placeholder="Nome" maxlength="40" autocomplete="off">
+    </section>
+
+    <section class="panel">
+      <h2 class="step-title"><span class="step-num">1</span> Quem vai cantar?</h2>
+      <div class="singer-row">
+        <input id="singer" list="players" placeholder="Digite o nome" maxlength="40" autocomplete="off" aria-label="Nome de quem vai cantar">
         <datalist id="players"></datalist>
         <div class="mode-switch">
           <label><input type="radio" name="mode" value="score" checked> 🏆 Valendo pontos</label>
           <label><input type="radio" name="mode" value="practice"> 🎧 Treino</label>
         </div>
-        <label id="guide-box" class="hidden">Voz guia <input type="range" id="guide" min="0" max="100" value="35"> <b id="guide-val">35%</b></label>
-        <button id="btn-start" disabled>Cantar!</button>
+        <label id="guide-box" class="guide-box hidden">Voz guia <input type="range" id="guide" min="0" max="100" value="35"> <b id="guide-val">35%</b></label>
       </div>
       <p class="muted" id="player-hint" style="margin-bottom:0"></p>
     </section>
-    <div class="song-grid" id="song-grid"></div>
-    <p class="muted" id="empty-library" style="display:none">Nenhuma música preparada. Vá em <a href="/prep.html">Músicas</a> para adicionar.</p>
+
+    <section class="panel">
+      <div class="songs-head">
+        <h2 class="step-title"><span class="step-num">2</span> Escolha a música</h2>
+        <input id="search" type="search" placeholder="🔎 Buscar música ou artista" aria-label="Buscar música">
+      </div>
+      <div class="song-grid" id="song-grid"></div>
+      <p class="muted" id="empty-library" style="display:none">Nenhuma música preparada. Vá em <a href="/prep.html">Músicas</a> para adicionar.</p>
+    </section>
+
+    <div class="play-bar">
+      <div class="play-summary" id="play-summary">Escreva o nome e escolha uma música.</div>
+      <button id="btn-start" class="big-cta" disabled>Cantar!</button>
+    </div>
   </main>
 
   <!-- Palco -->

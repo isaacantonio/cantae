@@ -168,8 +168,14 @@ $("song-grid").addEventListener("click", (e) => {
 const isPractice = () => document.querySelector('input[name="mode"]:checked').value === "practice";
 
 function updateStartButton() {
-  $("btn-start").disabled = !(selectedSong && $("singer").value.trim());
+  const singer = $("singer").value.trim();
+  const song = allSongs.find((s) => s.id === selectedSong);
+  $("btn-start").disabled = !(song && singer);
   $("btn-start").textContent = isPractice() ? "Treinar!" : "Cantar!";
+  const missing = [!singer && "escreva o nome", !song && "escolha uma música"].filter(Boolean);
+  $("play-summary").innerHTML = missing.length
+    ? `<span class="muted">Para começar, ${missing.join(" e ")}.</span>`
+    : `🎤 <b>${esc(singer)}</b> vai ${isPractice() ? "treinar" : "cantar"} <b>${esc(song.title)}</b>`;
 }
 
 function updatePlayerHint() {
