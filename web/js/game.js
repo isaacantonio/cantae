@@ -1,4 +1,7 @@
-import { api, coverUrl, instrumentalUrl, saveResultSafe } from "./api.js";
+import { api, coverUrl, instrumentalUrl, saveResultSafe, vocalsUrl } from "./api.js";
+import { confetti, countUp } from "./confetti.js";
+import { cheerFor, maxScore, medalsFor } from "./medals.js";
+import { PitchLine } from "./pitch-line.js";
 import { AudioEngine, listInputs } from "./audio-engine.js";
 import { loadScoringConfig, loadSession, saveSession } from "./config.js";
 import { LyricsRenderer, nextEntryIn } from "./lyrics-view.js";
@@ -105,22 +108,51 @@ $("open-setup").onclick = (e) => {
 };
 
 // ---------------- Biblioteca ----------------
+let allSongs = [];
+let ranking = { players: [] };
+const norm = (s) =>
+  String(s ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
 async function openLibrary() {
   show("screen-library");
-  const songs = await api.songs();
-  $("empty-library").style.display = songs.length ? "none" : "block";
-  $("song-grid").innerHTML = songs
-    .map(
-      (s) => `<div class="song-card" data-id="${s.id}">
+  allSongs = await api.songs();
+  $("empty-library").style.display = allSongs.length ? "none" : "block";
+  selectedSong = null;
+  renderGrid();
+  updateStartButton();
+  $("singer").focus();
+  try {
+    const [players, rank] = await Promise.all([api.players(), api.ranking()]);
+    ranking = rank;
+    $("players").innerHTML = players.map((p) => `<option value="${esc(p.name)}">`).join("");
+    updatePlayerHint();
+  } catch {
+    /* ranking indisponível: segue sem autocompletar */
+  }
+}
+
+function renderGrid() {
+  const q = norm($("search").value);
+  const songs = allSongs.filter((s) => !q || norm(`${s.title} ${s.artist || ""}`).includes(q));
+  $("song-grid").innerHTML = songs.length
+    ? songs
+        .map(
+          (s) => `<div class="song-card${s.id === selectedSong ? " selected" : ""}" data-id="${s.id}">
         ${s.hasCover ? `<img src="${coverUrl(s.id)}" alt="">` : `<div class="cover">♫</div>`}
         <div class="meta"><div class="title">${esc(s.title)}</div><div class="muted">${esc(s.artist || "")}</div></div>
       </div>`,
-    )
-    .join("");
-  selectedSong = null;
-  updateStartButton();
-  $("singer").focus();
+        )
+        .join("")
+    : allSongs.length
+      ? `<p class="muted">Nenhuma música encontrada para “${esc($("search").value)}”.</p>`
+      : "";
 }
+$("search").addEventListener("input", renderGrid);
 
 $("song-grid").addEventListener("click", (e) => {
   const card = e.target.closest(".song-card");
@@ -130,29 +162,63 @@ $("song-grid").addEventListener("click", (e) => {
   updateStartButton();
 });
 
+const isPractice = () => document.querySelector('input[name="mode"]:checked').value === "practice";
+
 function updateStartButton() {
   $("btn-start").disabled = !(selectedSong && $("singer").value.trim());
+  $("btn-start").textContent = isPractice() ? "Treinar!" : "Cantar!";
 }
-$("singer").addEventListener("input", updateStartButton);
+
+function updatePlayerHint() {
+  const id = norm($("singer").value);
+  const p = id && ranking.players.find((x) => x.id === id);
+  $("player-hint").textContent = isPractice()
+    ? "Treino: a nota não entra no ranking. A voz guia ajuda a aprender a música."
+    : p
+      ? `Bem-vindo(a) de volta, ${p.name}! ${p.total} pts no ranking (${p.songs} ${p.songs === 1 ? "música" : "músicas"}).`
+      : "";
+}
+
+$("singer").addEventListener("input", () => {
+  updateStartButton();
+  updatePlayerHint();
+});
+document.querySelectorAll('input[name="mode"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    $("guide-box").classList.toggle("hidden", !isPractice());
+    updateStartButton();
+    updatePlayerHint();
+  }),
+);
+$("guide").addEventListener("input", (e) => ($("guide-val").textContent = `${e.target.value}%`));
+
 $("btn-start").onclick = () =>
-  startRound(selectedSong, $("singer").value.trim()).catch((err) => {
-    round = null;
-    alert(err.message);
-    openLibrary().catch(() => {});
-  });
+  startRound(selectedSong, $("singer").value.trim(), { practice: isPractice(), guideVolume: Number($("guide").value) / 100 }).catch(
+    (err) => {
+      round = null;
+      alert(err.message);
+      openLibrary().catch(() => {});
+    },
+  );
 
 // ---------------- Rodada ----------------
-async function startRound(songId, singer) {
+let showPitchLine = localStorage.getItem("cantae.pitchLine") !== "off";
+
+async function startRound(songId, singer, { practice = false, guideVolume = 0.35 } = {}) {
   if (!engine.stream) await applyMic();
   const song = await api.song(songId);
   const buffer = await engine.loadBuffer(instrumentalUrl(songId));
+  const guide = practice ? await engine.loadBuffer(vocalsUrl(songId)) : null;
   const latencyS = (session.latencyMs || 0) / 1000;
   round = {
     song,
     singer,
     buffer,
+    practice,
+    guideVolume,
     scorer: new LiveScorer(song, cfg),
     renderer: new LyricsRenderer($("line-current"), $("line-next")),
+    pitchLine: new PitchLine($("pitch-line"), song.melody),
     latencyS,
     displayDelayS: latencyS / 2 + (song.syncOffsetMs || 0) / 1000,
     sent: new Set(),
@@ -171,6 +237,10 @@ async function startRound(songId, singer) {
   $("pitch-arrow").textContent = "";
   $("line-current").innerHTML = "";
   $("line-next").textContent = "";
+  $("practice-badge").classList.toggle("hidden", !practice);
+  $("pitch-line").classList.toggle("hidden", !showPitchLine);
+  $("stage-keys").textContent =
+    "Espaço: pausar · N: encerrar música · Esc: sair · L: linha de afinação" + (practice ? " · ↑↓: volume da voz guia" : "");
 
   for (const n of ["3", "2", "1"]) {
     $("countdown").textContent = n;
@@ -180,7 +250,7 @@ async function startRound(songId, singer) {
   $("countdown").classList.add("hidden");
 
   engine.enableMonitor((session.scenario || "A") === "B");
-  engine.play(buffer).then(() => endRound());
+  engine.play(buffer, { guide, guideVolume }).then(() => endRound());
   round.offFrame = engine.onFrame(onFrame);
   tick();
 }
@@ -189,6 +259,7 @@ function onFrame(t, f) {
   if (!round || round.ended) return;
   const scoreT = t - round.latencyS;
   round.scorer.addFrame(scoreT, { voiced: f.voiced, hz: f.hz });
+  round.pitchLine.push(scoreT, f.hz, cfg.pitchFullSemitones);
 
   const mel = round.song.melody;
   const ref = mel.hz[Math.round(scoreT / mel.hopS)];
@@ -220,6 +291,7 @@ function tick() {
   const t = engine.currentTime();
   const lines = round.song.lines;
   round.renderer.update(lines, t - round.displayDelayS);
+  if (showPitchLine) round.pitchLine.draw(t - round.latencyS);
 
   const snap = round.scorer.snapshot();
   $("score").textContent = Math.round(snap.total);
@@ -266,36 +338,52 @@ async function endRound({ abort = false } = {}) {
   $("result").classList.add("hidden");
 
   let words = { ratio: 0, bonus: 0 };
+  let verified = false;
   try {
     words = await api.verifyFinish(round.sessionId);
+    verified = true;
   } catch {
     /* verificação indisponível: segue sem bônus */
   }
+  const r = round;
+  round = null;
   const total = Math.round(live.total) + words.bonus;
-  $("result-singer").textContent = `${round.singer} · ${round.song.title}`;
-  $("result-total").textContent = total;
+  const scores = { timing: live.timing, pitch: live.pitch, ratio: words.ratio, total, verified };
+
+  $("result-singer").textContent = `${r.singer} · ${r.song.title}${r.practice ? " · treino" : ""}`;
+  $("result-cheer").textContent = cheerFor(total, cfg);
   $("result-live").textContent = Math.round(live.total);
   $("result-timing").textContent = Math.round(live.timing);
   $("result-pitch").textContent = Math.round(live.pitch);
   $("result-bonus").textContent = `+${words.bonus}`;
   $("result-ratio").textContent = `${Math.round(words.ratio * 100)}%`;
+  $("result-medals").innerHTML = medalsFor(scores, cfg)
+    .map((m) => `<div class="medal"><div class="icon">${m.icon}</div><b>${esc(m.title)}</b><span class="muted">${esc(m.text)}</span></div>`)
+    .join("");
+  $("result-rank").textContent = r.practice ? "Treino: esta nota não entra no ranking." : "";
+  $("result-total").textContent = "0";
   $("verifying").classList.add("hidden");
   $("result").classList.remove("hidden");
+  if (total / maxScore(cfg) >= 0.65) confetti($("confetti"));
+  countUp($("result-total"), total);
 
-  saveResultSafe({
-      name: round.singer,
-      songId: round.song.id,
-      title: round.song.title,
-      artist: round.song.artist,
-      scenario: session.scenario,
-      timing: Math.round(live.timing),
-      pitch: Math.round(live.pitch),
-      liveScore: Math.round(live.total),
-      wordsRatio: words.ratio,
-      wordsBonus: words.bonus,
+  if (r.practice) return;
+  const saved = await saveResultSafe({
+    name: r.singer,
+    songId: r.song.id,
+    title: r.song.title,
+    artist: r.song.artist,
+    scenario: session.scenario,
+    timing: Math.round(live.timing),
+    pitch: Math.round(live.pitch),
+    liveScore: Math.round(live.total),
+    wordsRatio: words.ratio,
+    wordsBonus: words.bonus,
     total,
   });
-  round = null;
+  $("result-rank").textContent = saved?.player
+    ? `${saved.player.name}: ${saved.player.position}º lugar no ranking, com ${saved.player.total} pts no total.`
+    : "Placar guardado; vai para o ranking quando o servidor voltar.";
 }
 
 $("btn-next").onclick = () => openLibrary();
@@ -312,6 +400,15 @@ document.addEventListener("keydown", async (e) => {
     endRound();
   } else if (e.key === "Escape") {
     endRound({ abort: true });
+  } else if (e.key === "l" || e.key === "L") {
+    showPitchLine = !showPitchLine;
+    localStorage.setItem("cantae.pitchLine", showPitchLine ? "on" : "off");
+    $("pitch-line").classList.toggle("hidden", !showPitchLine);
+  } else if (round.practice && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault();
+    round.guideVolume = Math.min(1, Math.max(0, round.guideVolume + (e.key === "ArrowUp" ? 0.1 : -0.1)));
+    engine.setGuideVolume(round.guideVolume);
+    $("feedback").textContent = `Voz guia ${Math.round(round.guideVolume * 100)}%`;
   }
 });
 

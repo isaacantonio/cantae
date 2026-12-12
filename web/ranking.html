@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ranking — Cantaê!</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="top">
+    <div class="brand-wrap"><div class="brand">Canta<span>ê!</span></div><span class="tagline">Sua voz, sua vez.</span></div>
+    <nav><a href="/">Jogar</a><a href="/ranking.html" class="active">Ranking</a><a href="/prep.html">Músicas</a><a href="/mictest.html">Teste de microfone</a></nav>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>Ranking da noite</h1>
+      <p>Soma da melhor nota de cada música que a pessoa cantou.</p>
+    </div>
+    <div class="podium" id="podium"></div>
+
+    <section class="panel">
+      <h2>Classificação geral</h2>
+      <table class="list">
+        <thead><tr><th>#</th><th>Jogador</th><th class="num">Pontos</th><th class="num">Músicas</th><th>Melhor música</th></tr></thead>
+        <tbody id="players"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Recordes por música</h2>
+      <table class="list">
+        <thead><tr><th>Música</th><th>Recordista</th><th class="num">Nota</th></tr></thead>
+        <tbody id="songs"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Começar um ranking novo</h2>
+      <p class="muted">O ranking atual é guardado no arquivo morto (pasta <code>data/archive</code>) e o placar zera. Os nomes dos jogadores continuam salvos.</p>
+      <div class="row">
+        <button class="danger" id="clear">🧹 Limpar ranking</button>
+        <span class="muted" id="clear-msg"></span>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/js/ranking.js"></script>
+</body>
+</html>

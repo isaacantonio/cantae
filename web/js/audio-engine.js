@@ -139,7 +139,7 @@ export class AudioEngine {
   }
 
   /** Toca o buffer a partir de agora (+ pequena folga). Retorna o tempo de início no AudioContext. */
-  async play(buffer, { offset = 0 } = {}) {
+  async play(buffer, { offset = 0, guide = null, guideVolume = 0 } = {}) {
     this.stop();
     this.songStart = null;
     await this.ctx.resume();
@@ -147,6 +147,15 @@ export class AudioEngine {
     this.player.buffer = buffer;
     this.player.connect(this.ctx.destination);
     const startAt = this.ctx.currentTime + 0.1;
+    if (guide) {
+      // Voz original (modo treino): mesmo arquivo de origem, começa no mesmo instante.
+      this.guidePlayer = this.ctx.createBufferSource();
+      this.guidePlayer.buffer = guide;
+      this.guideGain = this.ctx.createGain();
+      this.guideGain.gain.value = guideVolume;
+      this.guidePlayer.connect(this.guideGain).connect(this.ctx.destination);
+      this.guidePlayer.start(startAt, offset);
+    }
     this.player.start(startAt, offset);
     this.songStart = startAt - offset;
     return new Promise((resolve) => {
@@ -163,7 +172,21 @@ export class AudioEngine {
         /* já parado */
       }
     }
+    if (this.guidePlayer) {
+      try {
+        this.guidePlayer.stop();
+      } catch {
+        /* já parado */
+      }
+    }
     this.player = null;
+    this.guidePlayer = null;
+    this.guideGain = null;
+  }
+
+  /** Volume da voz guia (0 a 1) durante a música. */
+  setGuideVolume(v) {
+    if (this.guideGain) this.guideGain.gain.value = v;
   }
 
   pause() {

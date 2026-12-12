@@ -70,9 +70,9 @@ export const api = {
 // Placar que não conseguiu ser salvo fica guardado no navegador e é reenviado depois.
 const PENDING_KEY = "cantae.pendingResults";
 
+/** Salva o placar; devolve a resposta do servidor (posição no ranking) ou null se ficou guardado. */
 export async function saveResultSafe(record) {
   const pending = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
-  pending.push(record);
   const left = [];
   for (const r of pending) {
     try {
@@ -81,9 +81,16 @@ export async function saveResultSafe(record) {
       left.push(r);
     }
   }
+  let res = null;
+  try {
+    res = await api.saveResult(record);
+  } catch {
+    left.push(record);
+  }
   localStorage.setItem(PENDING_KEY, JSON.stringify(left));
-  return left.length === 0;
+  return res;
 }
 
 export const coverUrl = (id) => `/library/${id}/capa.jpg`;
 export const instrumentalUrl = (id) => `/library/${id}/instrumental.wav`;
+export const vocalsUrl = (id) => `/library/${id}/voz.wav`;

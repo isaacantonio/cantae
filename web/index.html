@@ -13,6 +13,7 @@
     <nav>
       <a href="#" id="open-setup">Configuração</a>
       <a href="/" class="active">Jogar</a>
+      <a href="/ranking.html">Ranking</a>
       <a href="/prep.html">Músicas</a>
       <a href="/mictest.html">Teste de microfone</a>
     </nav>
@@ -57,12 +58,20 @@
     <section class="panel">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">Escolha a música</h2>
-        <div class="row">
-          <label for="singer">Quem vai cantar?</label>
-          <input id="singer" placeholder="Nome" maxlength="40">
-          <button id="btn-start" disabled>Cantar!</button>
-        </div>
+        <input id="search" type="search" placeholder="🔎 Buscar música ou artista" style="min-width:260px">
       </div>
+      <div class="row" style="margin-top:16px">
+        <label for="singer">Quem vai cantar?</label>
+        <input id="singer" list="players" placeholder="Nome" maxlength="40" autocomplete="off">
+        <datalist id="players"></datalist>
+        <div class="mode-switch">
+          <label><input type="radio" name="mode" value="score" checked> 🏆 Valendo pontos</label>
+          <label><input type="radio" name="mode" value="practice"> 🎧 Treino</label>
+        </div>
+        <label id="guide-box" class="hidden">Voz guia <input type="range" id="guide" min="0" max="100" value="35"> <b id="guide-val">35%</b></label>
+        <button id="btn-start" disabled>Cantar!</button>
+      </div>
+      <p class="muted" id="player-hint" style="margin-bottom:0"></p>
     </section>
     <div class="song-grid" id="song-grid"></div>
     <p class="muted" id="empty-library" style="display:none">Nenhuma música preparada. Vá em <a href="/prep.html">Músicas</a> para adicionar.</p>
@@ -78,6 +87,7 @@
       </div>
       <div class="feedback" id="feedback"></div>
       <div class="row">
+        <span class="pill practice-badge hidden" id="practice-badge">TREINO</span>
         <div class="pitch-arrow" id="pitch-arrow"></div>
         <div class="score" id="score">0</div>
       </div>
@@ -88,7 +98,8 @@
       <div class="lyric-line" id="line-current"></div>
       <div class="lyric-line next" id="line-next"></div>
     </div>
-    <div class="hud muted" style="font-size:14px">Espaço: pausar · N: encerrar música · Esc: sair</div>
+    <canvas id="pitch-line" class="pitch-line"></canvas>
+    <div class="hud muted" style="font-size:14px" id="stage-keys">Espaço: pausar · N: encerrar música · Esc: sair · L: linha de afinação</div>
   </div>
 
   <!-- Verificando / resultado -->
@@ -100,7 +111,10 @@
       </div>
       <div id="result" class="hidden">
         <div class="muted" id="result-singer"></div>
+        <div class="cheer" id="result-cheer"></div>
         <div class="total" id="result-total">0</div>
+        <div class="medals" id="result-medals"></div>
+        <div class="rank-line" id="result-rank"></div>
         <table>
           <tr><td>Pré-pontuação</td><td><b id="result-live">0</b></td></tr>
           <tr><td class="muted">· tempo</td><td id="result-timing">0</td></tr>
@@ -108,10 +122,14 @@
           <tr><td>Bônus de palavras</td><td><b id="result-bonus">0</b></td></tr>
           <tr><td class="muted">Letra acertada</td><td id="result-ratio">0%</td></tr>
         </table>
-        <button id="btn-next">Próxima música</button>
+        <div class="row" style="justify-content:center">
+          <button id="btn-next">Próxima música</button>
+          <a class="btn secondary" href="/ranking.html">🏆 Ver ranking</a>
+        </div>
       </div>
     </section>
   </main>
+  <canvas id="confetti" class="confetti"></canvas>
 
   <script type="module" src="/js/game.js"></script>
 </body>
