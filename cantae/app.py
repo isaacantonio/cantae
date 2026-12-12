@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from cantae.library import list_songs, load_song, save_song, song_dir
 from cantae.prep.jobs import JobQueue
+from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_results
 from cantae.results import append_result
 from cantae.settings import Settings, get_settings
 
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
 
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
+    players = PlayerBook(settings.players_file)
 
     def _song_or_404(song_id: str):
         if not re.fullmatch(r"[a-z0-9-]+", song_id) or not (song_dir(settings.library_dir, song_id) / "song.json").is_file():
@@ -159,7 +161,28 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
 
     @app.post("/api/results")
     def results(record: dict) -> dict:
-        return append_result(settings.results_file, record)
+        name = str(record.get("name") or "").strip()
+        if not name:
+            raise HTTPException(400, "Informe o nome do jogador.")
+        player = players.upsert(name)
+        row = append_result(settings.results_file, {**record, "name": player["name"], "playerId": player["id"]})
+        ranking = compute_ranking(read_results(settings.results_file))["players"]
+        pos = next((i + 1 for i, p in enumerate(ranking) if p["id"] == player["id"]), None)
+        total = next((p["total"] for p in ranking if p["id"] == player["id"]), 0)
+        return {"row": row, "player": {**player, "total": total, "position": pos}}
+
+    # ---------- jogadores e ranking ----------
+    @app.get("/api/players")
+    def list_players() -> list[dict]:
+        return players.list()
+
+    @app.get("/api/ranking")
+    def ranking() -> dict:
+        return compute_ranking(read_results(settings.results_file))
+
+    @app.post("/api/ranking/clear")
+    def clear_ranking() -> dict:
+        return {"archived": archive_results(settings.results_file, settings.archive_dir)}
 
     @app.middleware("http")
     async def revalidate_web_files(request: Request, call_next):

@@ -25,6 +25,14 @@ class Settings:
         return self.data_dir / "results.jsonl"
 
     @property
+    def players_file(self) -> Path:
+        return self.data_dir / "players.json"
+
+    @property
+    def archive_dir(self) -> Path:
+        return self.data_dir / "archive"
+
+    @property
     def temp_dir(self) -> Path:
         return self.data_dir / "tmp"
 
