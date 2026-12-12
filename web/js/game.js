@@ -1,4 +1,4 @@
-import { api, coverUrl, instrumentalUrl } from "./api.js";
+import { api, coverUrl, instrumentalUrl, saveResultSafe } from "./api.js";
 import { AudioEngine, listInputs } from "./audio-engine.js";
 import { loadScoringConfig, loadSession, saveSession } from "./config.js";
 import { LyricsRenderer, nextEntryIn } from "./lyrics-view.js";
@@ -134,7 +134,12 @@ function updateStartButton() {
   $("btn-start").disabled = !(selectedSong && $("singer").value.trim());
 }
 $("singer").addEventListener("input", updateStartButton);
-$("btn-start").onclick = () => startRound(selectedSong, $("singer").value.trim());
+$("btn-start").onclick = () =>
+  startRound(selectedSong, $("singer").value.trim()).catch((err) => {
+    round = null;
+    alert(err.message);
+    openLibrary().catch(() => {});
+  });
 
 // ---------------- Rodada ----------------
 async function startRound(songId, singer) {
@@ -277,8 +282,7 @@ async function endRound({ abort = false } = {}) {
   $("verifying").classList.add("hidden");
   $("result").classList.remove("hidden");
 
-  api
-    .saveResult({
+  saveResultSafe({
       name: round.singer,
       songId: round.song.id,
       title: round.song.title,
@@ -289,9 +293,8 @@ async function endRound({ abort = false } = {}) {
       liveScore: Math.round(live.total),
       wordsRatio: words.ratio,
       wordsBonus: words.bonus,
-      total,
-    })
-    .catch(() => {});
+    total,
+  });
   round = null;
 }
 

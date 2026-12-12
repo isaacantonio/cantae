@@ -69,9 +69,15 @@ Na primeira preparação, os modelos de IA (~1 GB) são baixados automaticamente
 
 ## ▶️ Uso
 
+No Windows, dê dois cliques em **`Iniciar Cantae.bat`**: ele inicia o servidor numa janela própria e abre o Chrome. Feche essa janela para parar.
+
+Ou, pelo terminal:
+
 ```powershell
 uv run python -m cantae
 ```
+
+Se o servidor parar durante o uso, a página mostra um aviso vermelho; o placar que não pôde ser salvo fica guardado no navegador e é enviado na próxima rodada.
 
 Abra no Chrome:
 

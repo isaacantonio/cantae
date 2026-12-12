@@ -1,11 +1,35 @@
 // Cliente da API local.
 
+export const OFFLINE_MSG = "O servidor do Cantaê! parou. Abra “Iniciar Cantae” de novo e recarregue a página.";
+
+// Mostra (ou esconde) uma faixa de aviso no topo de qualquer página.
+function setOffline(off) {
+  if (typeof document === "undefined") return;
+  let bar = document.getElementById("offline-bar");
+  if (off && !bar) {
+    bar = document.createElement("div");
+    bar.id = "offline-bar";
+    bar.className = "offline-bar";
+    bar.textContent = OFFLINE_MSG;
+    document.body.prepend(bar);
+  } else if (!off && bar) {
+    bar.remove();
+  }
+}
+
 async function request(method, url, body, headers) {
-  const res = await fetch(url, {
-    method,
-    headers: body instanceof ArrayBuffer || body instanceof FormData ? headers : { "Content-Type": "application/json", ...headers },
-    body: body === undefined ? undefined : body instanceof ArrayBuffer || body instanceof FormData ? body : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body instanceof ArrayBuffer || body instanceof FormData ? headers : { "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : body instanceof ArrayBuffer || body instanceof FormData ? body : JSON.stringify(body),
+    });
+  } catch {
+    setOffline(true);
+    throw new Error(OFFLINE_MSG);
+  }
+  setOffline(false);
   if (!res.ok) {
     let msg = res.statusText;
     try {
@@ -36,6 +60,24 @@ export const api = {
   verifyFinish: (sid) => request("POST", `/api/verify/${sid}/finish`),
   saveResult: (record) => request("POST", "/api/results", record),
 };
+
+// Placar que não conseguiu ser salvo fica guardado no navegador e é reenviado depois.
+const PENDING_KEY = "cantae.pendingResults";
+
+export async function saveResultSafe(record) {
+  const pending = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+  pending.push(record);
+  const left = [];
+  for (const r of pending) {
+    try {
+      await api.saveResult(r);
+    } catch {
+      left.push(r);
+    }
+  }
+  localStorage.setItem(PENDING_KEY, JSON.stringify(left));
+  return left.length === 0;
+}
 
 export const coverUrl = (id) => `/library/${id}/capa.jpg`;
 export const instrumentalUrl = (id) => `/library/${id}/instrumental.wav`;
