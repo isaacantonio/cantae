@@ -161,6 +161,15 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
     def results(record: dict) -> dict:
         return append_result(settings.results_file, record)
 
+    @app.middleware("http")
+    async def revalidate_web_files(request: Request, call_next):
+        # A página é atualizada com frequência: o navegador sempre confere (ETag/304)
+        # em vez de reaproveitar JS/CSS antigos misturados com HTML novo.
+        response = await call_next(request)
+        if not request.url.path.startswith(("/api/", "/library/")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.mount("/library", StaticFiles(directory=settings.library_dir), name="library")
     app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
     return app

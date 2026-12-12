@@ -24,3 +24,10 @@ def test_serves_web_index(settings):
     r = client.get("/")
     assert r.status_code == 200
     assert "Cantaê!" in r.text
+
+
+def test_web_files_are_revalidated(settings):
+    """Sem isso o Chrome guarda JS/CSS antigos e mistura versões depois de uma atualização."""
+    client = TestClient(create_test_app(settings))
+    for path in ("/", "/js/game.js", "/css/style.css"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
