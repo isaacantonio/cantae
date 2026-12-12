@@ -2,17 +2,24 @@
 
 **Karaokê com pontuação que roda 100% no seu computador.** Prepare o repertório a partir de um link do YouTube ou de um arquivo de áudio, e a IA local separa a voz do instrumental, sincroniza a letra palavra a palavra e extrai a melodia. Na hora de cantar, o Cantaê! pontua cada participante ao vivo, valorizando principalmente **entrar no tempo certo**, e no fim confere se a letra foi cantada corretamente.
 
-> Status: em desenvolvimento (versão 1).
+> Status: em desenvolvimento (versão 1.1).
 
 ---
 
 ## ✨ Funcionalidades
 
-- **Preparação automática de músicas**: link do YouTube ou arquivo (mp3, wav, m4a), com fila de processamento.
+- **Preparação automática de músicas**: link do YouTube ou arquivo (mp3, wav, m4a), com fila de processamento que continua de onde parou se o computador for desligado.
 - **Separação de voz e instrumental** com IA (Demucs).
 - **Letra sincronizada palavra a palavra**: busca no [LRCLIB](https://lrclib.net), inserção manual ou transcrição automática, com alinhamento por IA.
 - **Pré-pontuação ao vivo**: tempo (700 pts) + afinação (300 pts). A afinação ignora a oitava e tolera pequenas variações.
 - **Verificação de palavras ao final**: bônus de até 300 pts conforme a letra cantada.
+- **Ranking com biblioteca de jogadores**: quem volta a cantar soma pontos no ranking geral (vale a melhor nota de cada música). O ranking pode ser zerado a qualquer momento; o histórico anterior fica arquivado.
+- **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro, Lá-lá-lá…).
+- **Modo treino**: canta sem valer ranking, com a voz original de guia (liga/desliga e volume).
+- **Linha de afinação no palco**: mostra a melodia e onde a sua voz está (tecla `L`).
+- **Ajuste fácil da letra**: deslocar a letra toda, ajustar cada linha em décimos de segundo ou marcar no ritmo com a barra de espaço; refazer o alinhamento ou apagar a música.
+- **Celular como controle**: escolha quem canta e a música pelo celular via QR code; dá para trocar o celular que controla a qualquer momento.
+- **Tema claro e escuro.**
 - **Dois modos de microfone**: microfone ligado só na caixa de som (o computador ouve o ambiente, com cancelamento de eco) ou microfone ligado no computador.
 - **Calibração de latência** para compensar atrasos de caixas Bluetooth.
 - **Offline durante o jogo**: internet só é usada para preparar as músicas.
@@ -46,6 +53,12 @@ Sem placa de vídeo NVIDIA tudo funciona, porém a preparação e a verificaçã
 
 ## 🚀 Instalação
 
+### Jeito fácil (Windows)
+
+Dê dois cliques em **`Instalar Cantae.bat`**. Ele instala o [uv](https://docs.astral.sh/uv/) e o [ffmpeg](https://ffmpeg.org/) pelo `winget`, baixa o Python e as bibliotecas de IA (cerca de 4 GB, de 10 a 30 minutos na primeira vez) e cria na Área de Trabalho os atalhos **Cantae** e **Cantae (com celular)**. Pode rodar de novo quando quiser: o que já estiver instalado é mantido.
+
+### Manual
+
 Pré-requisitos: [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) no `PATH` e Google Chrome.
 
 ```powershell
@@ -77,6 +90,8 @@ Ou, pelo terminal:
 uv run python -m cantae
 ```
 
+Para controlar pelo celular, use **`Iniciar Cantae (com celular).bat`** e clique em **📱 Celular** na página Jogar. Aponte a câmera do celular para o QR code (o celular precisa estar no mesmo Wi-Fi; na primeira vez, o Windows pergunta sobre o Firewall: permita em **Redes privadas**). O celular só escolhe cantor e música, pausa, encerra e vê o ranking; preparar e apagar músicas continua sendo feito no computador. **🔄 Trocar celular** gera um QR novo e o celular anterior perde o controle.
+
 Se o servidor parar durante o uso, a página mostra um aviso vermelho; o placar que não pôde ser salvo fica guardado no navegador e é enviado na próxima rodada.
 
 Abra no Chrome:
@@ -84,7 +99,8 @@ Abra no Chrome:
 | Página | Endereço | Para quê |
 |---|---|---|
 | Jogo | http://127.0.0.1:8765/ | Sessões de karaokê |
-| Preparação | http://127.0.0.1:8765/prep.html | Adicionar e revisar músicas |
+| Músicas | http://127.0.0.1:8765/prep.html | Adicionar músicas, ajustar a letra, refazer ou apagar |
+| Ranking | http://127.0.0.1:8765/ranking.html | Pódio, ranking geral, recordes por música e limpar ranking |
 | Teste de microfone | http://127.0.0.1:8765/mictest.html | Conferir captura, ruído e atraso |
 
 ### Modos de microfone
@@ -102,7 +118,11 @@ Abra no Chrome:
 | Afinação | 0–300 | Ao vivo |
 | Palavras (bônus) | 0–300 | Ao final da música |
 
-Os parâmetros ficam em [`config/scoring.json`](config/scoring.json).
+Os parâmetros ficam em [`config/scoring.json`](config/scoring.json). Para testar uma mudança, a ferramenta de calibração simula cantores (perfeito, atrasado, desafinado, metade da música, silêncio…) usando a voz original de uma música preparada:
+
+```powershell
+node tools/calibrate.mjs <id-da-musica> [config.json]
+```
 
 ## 🧪 Desenvolvimento
 
@@ -116,6 +136,7 @@ Estrutura:
 ```
 cantae/      servidor (API, biblioteca, preparação, verificação)
 config/      parâmetros de pontuação
+tools/       ferramenta de calibração da pontuação
 web/         interface (HTML + ES modules, sem build)
 tests/       testes Python
 docs/        design e planos
