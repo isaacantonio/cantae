@@ -2,6 +2,7 @@ import { api, instrumentalUrl } from "./api.js";
 import { AudioEngine } from "./audio-engine.js";
 import { LyricsRenderer } from "./lyrics-view.js";
 import { loadSession } from "./config.js";
+import { changed, fmt, mark, nudge, startsOf } from "./timing-editor.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -93,30 +94,102 @@ async function refreshSongs() {
   $("songs").innerHTML = songs.length
     ? songs
         .map((s) => `<tr><td>${esc(s.title)}</td><td>${esc(s.artist || "")}</td><td>${fmtTime(s.durationS)}</td>
-          <td><button class="secondary" data-preview="${s.id}">Prévia</button></td></tr>`)
+          <td><button class="secondary" data-preview="${s.id}">Prévia e ajustes</button></td></tr>`)
         .join("")
     : `<tr><td colspan="4" class="muted">Nenhuma música preparada ainda.</td></tr>`;
 }
 
-// ---------- Prévia ----------
+// ---------- Prévia e ajustes ----------
 let engine = null;
 let song = null;
 let buffer = null;
 let raf = null;
+let savedStarts = [];
+let starts = [];
+let tapIndex = null; // linha que o próximo Espaço vai marcar
 const renderer = new LyricsRenderer($("pv-current"), $("pv-next"));
 const outputDelayS = () => (loadSession().latencyMs || 0) / 2000;
+const syncS = () => Number($("pv-sync").value) / 1000;
+/** Tempo da letra que está aparecendo agora (mesma conta do jogo). */
+const lyricTime = () => engine.currentTime() - outputDelayS() - syncS();
+
+/** Linhas com os inícios editados (palavras andam junto), para a prévia. */
+function editedLines() {
+  return song.lines.map((l, i) => {
+    const d = starts[i] - l.start;
+    if (Math.abs(d) < 0.001) return l;
+    return { ...l, start: l.start + d, end: l.end + d, words: l.words.map((w) => ({ ...w, start: w.start + d, end: w.end + d })) };
+  });
+}
+
+function renderTimingList() {
+  $("timing-list").innerHTML = song.lines
+    .map(
+      (l, i) => `<div class="timing-row${starts[i] !== savedStarts[i] ? " edited" : ""}" data-i="${i}">
+        <span class="t">${fmt(starts[i])}</span>
+        <button class="secondary mini" data-act="minus" title="Adiantar 0,1 s">−</button>
+        <button class="secondary mini" data-act="plus" title="Atrasar 0,1 s">+</button>
+        <button class="secondary mini" data-act="play" title="Ouvir a partir desta linha">▶</button>
+        <span class="txt">${esc(l.text)}</span>
+      </div>`,
+    )
+    .join("");
+  const dirty = changed(starts, savedStarts);
+  $("timing-save").disabled = !dirty;
+  $("timing-undo").disabled = !dirty;
+  $("timing-status").textContent = dirty ? "Há alterações não salvas." : "";
+}
+
+function highlightRows(t) {
+  let cur = -1;
+  starts.forEach((s, i) => {
+    if (t >= s) cur = i;
+  });
+  document.querySelectorAll(".timing-row").forEach((row) => {
+    const i = Number(row.dataset.i);
+    row.classList.toggle("current", i === cur);
+    row.classList.toggle("tap-next", i === tapIndex);
+  });
+}
+
+function tick() {
+  const t = lyricTime();
+  renderer.update(editedLines(), t);
+  highlightRows(t);
+  raf = requestAnimationFrame(tick);
+}
+
+function playFrom(seconds) {
+  if (!buffer) return;
+  renderer.shown = null;
+  cancelAnimationFrame(raf);
+  engine.play(buffer, { offset: Math.max(0, seconds) }).then(() => {
+    cancelAnimationFrame(raf);
+    stopTapping();
+  });
+  tick();
+}
+
+function stopAll() {
+  engine?.stop();
+  cancelAnimationFrame(raf);
+  stopTapping();
+}
 
 $("songs").addEventListener("click", async (e) => {
   const id = e.target.dataset.preview;
   if (!id) return;
   engine = engine || new AudioEngine();
-  engine.stop();
+  stopAll();
   song = await api.song(id);
+  savedStarts = startsOf(song.lines);
+  starts = savedStarts.slice();
   $("pv-title").textContent = `${song.artist ? song.artist + " — " : ""}${song.title}`;
   $("pv-sync").value = song.syncOffsetMs;
   $("pv-sync-val").textContent = song.syncOffsetMs;
   $("pv-current").textContent = "Carregando…";
   $("pv-next").textContent = "";
+  renderTimingList();
   $("preview-panel").classList.remove("hidden");
   $("preview-panel").scrollIntoView({ behavior: "smooth" });
   buffer = await engine.loadBuffer(instrumentalUrl(id));
@@ -124,28 +197,95 @@ $("songs").addEventListener("click", async (e) => {
   renderer.shown = null;
 });
 
-function tick() {
-  const t = engine.currentTime() - outputDelayS() - Number($("pv-sync").value) / 1000;
-  renderer.update(song.lines, t);
-  raf = requestAnimationFrame(tick);
-}
-
-$("pv-play").onclick = () => {
-  if (!buffer) return;
-  renderer.shown = null;
-  engine.play(buffer).then(() => cancelAnimationFrame(raf));
-  cancelAnimationFrame(raf);
-  tick();
-};
-$("pv-stop").onclick = () => {
-  engine?.stop();
-  cancelAnimationFrame(raf);
-};
+$("pv-play").onclick = () => playFrom(0);
+$("pv-stop").onclick = stopAll;
 $("pv-sync").oninput = (e) => ($("pv-sync-val").textContent = e.target.value);
 $("pv-save").onclick = async () => {
   await api.setSync(song.id, Number($("pv-sync").value));
+  song.syncOffsetMs = Number($("pv-sync").value);
   $("pv-save").textContent = "Salvo!";
-  setTimeout(() => ($("pv-save").textContent = "Salvar ajuste"), 1500);
+  setTimeout(() => ($("pv-save").textContent = "Salvar atraso geral"), 1500);
+};
+
+// Ajuste fino por linha
+$("timing-list").addEventListener("click", (e) => {
+  const act = e.target.dataset.act;
+  const row = e.target.closest(".timing-row");
+  if (!act || !row) return;
+  const i = Number(row.dataset.i);
+  if (act === "minus") starts = nudge(starts, i, -0.1);
+  if (act === "plus") starts = nudge(starts, i, 0.1);
+  if (act === "play") {
+    playFrom(starts[i] + syncS() + outputDelayS() - 2);
+    return;
+  }
+  renderTimingList();
+});
+
+// Marcar no ritmo
+function stopTapping() {
+  tapIndex = null;
+  $("tap-start").textContent = "🎯 Marcar no ritmo";
+  $("tap-help").textContent = "";
+  document.querySelectorAll(".timing-row.tap-next").forEach((r) => r.classList.remove("tap-next"));
+}
+
+$("tap-start").onclick = () => {
+  if (tapIndex !== null) {
+    stopAll();
+    return;
+  }
+  // começa da linha selecionada (a última em que você clicou ▶) ou do início
+  const first = Number(document.querySelector(".timing-row.current")?.dataset.i ?? 0);
+  tapIndex = first;
+  $("tap-start").textContent = "■ Parar de marcar";
+  $("tap-help").textContent = "Aperte Espaço quando a linha destacada começar a ser cantada.";
+  playFrom(starts[first] + syncS() + outputDelayS() - 3);
+};
+
+document.addEventListener("keydown", (e) => {
+  if (tapIndex === null || e.code !== "Space") return;
+  e.preventDefault();
+  starts = mark(starts, tapIndex, lyricTime());
+  tapIndex += 1;
+  renderTimingList();
+  if (tapIndex >= starts.length) stopAll();
+});
+
+$("timing-undo").onclick = () => {
+  starts = savedStarts.slice();
+  renderTimingList();
+};
+
+$("timing-save").onclick = async () => {
+  try {
+    await api.setTiming(song.id, starts);
+    song = await api.song(song.id);
+    savedStarts = startsOf(song.lines);
+    starts = savedStarts.slice();
+    renderTimingList();
+    $("timing-status").textContent = "Tempos salvos!";
+  } catch (err) {
+    $("timing-status").textContent = err.message;
+  }
+};
+
+// Refazer / apagar
+$("pv-reprocess").onclick = async () => {
+  if (!confirm(`Refazer letra e alinhamento de "${song.title}"?\nA música vai para a fila; revise a letra e confirme.`)) return;
+  stopAll();
+  await api.reprocess(song.id);
+  await refreshJobs();
+  document.getElementById("jobs").scrollIntoView({ behavior: "smooth" });
+};
+
+$("pv-delete").onclick = async () => {
+  if (!confirm(`Apagar "${song.title}" da biblioteca?\nOs arquivos da música serão excluídos e isso não pode ser desfeito.`)) return;
+  stopAll();
+  await api.deleteSong(song.id);
+  song = null;
+  $("preview-panel").classList.add("hidden");
+  refreshSongs();
 };
 
 async function refreshDisk() {

@@ -57,18 +57,46 @@
     </section>
 
     <section class="panel hidden" id="preview-panel">
-      <h2>Prévia: <span id="pv-title"></span></h2>
+      <h2>Prévia e ajustes: <span id="pv-title"></span></h2>
       <div class="lyrics stage-preview" style="text-align:center; padding:28px 16px">
         <div class="lyric-line" id="pv-current" style="font-size:36px"></div>
         <div class="lyric-line next" id="pv-next" style="font-size:22px"></div>
       </div>
       <div class="row">
-        <button id="pv-play">Tocar</button>
-        <button class="secondary" id="pv-stop">Parar</button>
-        <label>Ajuste da letra: <input type="range" id="pv-sync" min="-1000" max="1000" step="10" style="width:260px"> <b id="pv-sync-val">0</b> ms</label>
-        <button class="secondary" id="pv-save">Salvar ajuste</button>
+        <button id="pv-play">▶ Tocar do início</button>
+        <button class="secondary" id="pv-stop">■ Parar</button>
       </div>
-      <p class="muted">Valor positivo atrasa a letra; negativo adianta.</p>
+
+      <h3 class="step-title">1. A letra inteira está adiantada ou atrasada?</h3>
+      <p class="muted">Arraste até a letra acompanhar a música. Valor positivo atrasa a letra; negativo adianta.</p>
+      <div class="row">
+        <input type="range" id="pv-sync" min="-1000" max="1000" step="10" style="width:280px">
+        <b id="pv-sync-val">0</b> ms
+        <button class="secondary" id="pv-save">Salvar atraso geral</button>
+      </div>
+
+      <h3 class="step-title">2. Só algumas linhas estão fora do tempo?</h3>
+      <p class="muted">
+        Use <b>−</b> e <b>+</b> para mover uma linha 0,1 s, e <b>▶</b> para ouvir a partir dela.
+        Ou clique em <b>Marcar no ritmo</b>: a música toca e você aperta <kbd>Espaço</kbd> no instante em que cada linha começa a ser cantada.
+      </p>
+      <div class="row">
+        <button class="secondary" id="tap-start">🎯 Marcar no ritmo</button>
+        <span class="muted" id="tap-help"></span>
+      </div>
+      <div class="timing-list" id="timing-list"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="timing-save" disabled>Salvar tempos</button>
+        <button class="secondary" id="timing-undo" disabled>Desfazer alterações</button>
+        <span class="muted" id="timing-status"></span>
+      </div>
+
+      <h3 class="step-title">3. A letra está errada ou muito bagunçada?</h3>
+      <p class="muted">Refaz a letra e o alinhamento desta música. Ela vai para a fila de preparação para você revisar a letra.</p>
+      <div class="row">
+        <button class="secondary" id="pv-reprocess">🔁 Refazer letra e alinhamento</button>
+        <button class="danger" id="pv-delete">🗑 Apagar música</button>
+      </div>
     </section>
   </main>
   <script type="module" src="/js/prep.js"></script>

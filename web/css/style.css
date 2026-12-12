@@ -221,3 +221,18 @@ table.list th { color: var(--muted); font-size: 13px; text-transform: uppercase;
   position: sticky; top: 0; z-index: 100; padding: 12px 20px;
   background: var(--coral); color: #fff; font-weight: 700; text-align: center;
 }
+
+/* ---------- Editor de tempo (Músicas) ---------- */
+.step-title { margin: 26px 0 4px; font-size: 17px; }
+kbd { background: var(--panel); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+button.mini { padding: 4px 10px; font-size: 14px; min-width: 34px; }
+button.danger { background: transparent; color: var(--coral); border: 1.5px solid var(--coral); }
+button.danger:hover:not(:disabled) { background: var(--coral); color: #fff; }
+.timing-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); margin-top: 12px; }
+.timing-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.timing-row:last-child { border-bottom: 0; }
+.timing-row .t { font-variant-numeric: tabular-nums; width: 64px; color: var(--muted); font-size: 14px; }
+.timing-row .txt { margin-left: 8px; }
+.timing-row.edited .t { color: var(--coral); font-weight: 700; }
+.timing-row.current { background: rgba(232, 185, 79, 0.18); }
+.timing-row.tap-next { outline: 2px solid var(--coral); outline-offset: -2px; }
