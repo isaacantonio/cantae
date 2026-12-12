@@ -43,3 +43,8 @@ class RealSteps:
         from cantae.prep.melody import extract_melody
 
         return extract_melody(vocals)
+
+    def refine(self, vocals: Path, lines: list[Line], melody: Melody) -> list[Line]:
+        from cantae.prep.onsets import refine_from_files
+
+        return refine_from_files(lines, vocals, melody)[0]

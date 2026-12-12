@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import threading
+import time
 import traceback
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor, wait
@@ -13,6 +14,8 @@ from typing import Callable
 
 from cantae.library import Song
 from cantae.textmatch import match_ratio, normalize_words
+
+STALE_GRACE_S = 10 * 60  # pausas longas: a rodada só é dada como abandonada 10 min após o fim da música
 
 Transcriber = Callable[[Path, str], str]
 Isolator = Callable[[Path, Path], Path]
@@ -25,6 +28,7 @@ class _Session:
     folder: Path
     futures: dict[int, Future] = field(default_factory=dict)
     finished: bool = False
+    started: float = field(default_factory=time.monotonic)
 
 
 class VerifySessions:
@@ -39,12 +43,28 @@ class VerifySessions:
         shutil.rmtree(self.root, ignore_errors=True)  # gravações antigas nunca ficam no disco
 
     def start(self, song: Song, scenario: str) -> str:
+        self._drop_stale()
         sid = uuid.uuid4().hex[:12]
         folder = self.root / sid
         folder.mkdir(parents=True)
         with self._lock:
             self._sessions[sid] = _Session(song=song, scenario=scenario, folder=folder)
         return sid
+
+    def active(self) -> bool:
+        """Alguém está cantando agora (ou a verificação ainda está terminando)."""
+        self._drop_stale()
+        with self._lock:
+            return bool(self._sessions)
+
+    def _drop_stale(self) -> None:
+        """Rodadas abandonadas (navegador fechado no meio) não ficam gravadas nem travam a fila."""
+        now = time.monotonic()
+        with self._lock:
+            stale = [k for k, s in self._sessions.items() if now - s.started > s.song.duration_s + STALE_GRACE_S]
+            gone = [self._sessions.pop(k) for k in stale]
+        for s in gone:
+            shutil.rmtree(s.folder, ignore_errors=True)
 
     def add_line(self, sid: str, index: int, wav_bytes: bytes) -> bool:
         with self._lock:

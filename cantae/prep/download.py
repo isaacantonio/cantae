@@ -115,4 +115,16 @@ def fetch_audio(source: str, workdir: Path) -> Fetched:
         artist, title = guess_artist_title(original.stem, None)
 
     wav = to_wav(original, workdir / "audio.wav")
-    return Fetched(wav=wav, title=title, artist=artist, thumbnail=thumbnail, duration_s=wav_duration(wav))
+    duration = wav_duration(wav)
+    check_duration(duration)
+    return Fetched(wav=wav, title=title, artist=artist, thumbnail=thumbnail, duration_s=duration)
+
+
+MAX_DURATION_S = 15 * 60
+
+
+def check_duration(seconds: float) -> None:
+    """Evita horas de processamento com um link errado (show inteiro, coletânea, live)."""
+    if seconds > MAX_DURATION_S:
+        minutes = round(seconds / 60)
+        raise RuntimeError(f"Áudio com {minutes} min: o limite é 15 min por música. Use o link de uma música só.")

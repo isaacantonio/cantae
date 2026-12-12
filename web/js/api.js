@@ -47,6 +47,7 @@ export const api = {
   song: (id) => request("GET", `/api/songs/${id}`),
   setSync: (id, syncOffsetMs) => request("PATCH", `/api/songs/${id}`, { syncOffsetMs }),
   setTiming: (id, starts) => request("PUT", `/api/songs/${id}/timing`, { starts }),
+  autoTiming: (id, apply) => request("POST", `/api/songs/${id}/timing/auto?apply=${apply ? "true" : "false"}`),
   deleteSong: (id) => request("DELETE", `/api/songs/${id}`),
   reprocess: (id) => request("POST", `/api/songs/${id}/reprocess`),
   players: () => request("GET", "/api/players"),

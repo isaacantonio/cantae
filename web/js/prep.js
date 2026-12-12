@@ -252,6 +252,34 @@ document.addEventListener("keydown", (e) => {
   if (tapIndex >= starts.length) stopAll();
 });
 
+// Acerto automático: compara o início de cada linha com o momento em que a voz original começa.
+$("auto-timing").onclick = async () => {
+  if (changed(starts, savedStarts) && !confirm("Você tem ajustes não salvos, que serão descartados. Continuar?")) return;
+  $("timing-status").textContent = "Analisando a voz…";
+  try {
+    const { changes } = await api.autoTiming(song.id, false);
+    if (!changes.length) {
+      $("timing-status").textContent = "Tudo certo: nenhuma linha precisa de ajuste.";
+      return;
+    }
+    const list = changes
+      .map((c) => `• ${fmt(c.before)} → ${fmt(c.after)} (${c.after > c.before ? "+" : ""}${(c.after - c.before).toFixed(2)} s)  ${c.text.slice(0, 40)}`)
+      .join("\n");
+    if (!confirm(`${changes.length} linha(s) começam em outro momento na voz original:\n\n${list}\n\nAplicar?`)) {
+      $("timing-status").textContent = "";
+      return;
+    }
+    await api.autoTiming(song.id, true);
+    song = await api.song(song.id);
+    savedStarts = startsOf(song.lines);
+    starts = savedStarts.slice();
+    renderTimingList();
+    $("timing-status").textContent = `${changes.length} linha(s) acertada(s). Ouça com ▶ para conferir.`;
+  } catch (err) {
+    $("timing-status").textContent = err.message;
+  }
+};
+
 $("timing-undo").onclick = () => {
   starts = savedStarts.slice();
   renderTimingList();

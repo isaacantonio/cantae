@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import shutil
 import threading
+import time
 import traceback
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from cantae.library import (
     COVER_FILE,
@@ -123,6 +124,10 @@ class JobQueue:
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._store = work_dir / "jobs.json"
+        # Quando devolve True (alguém cantando), a preparação espera antes das etapas pesadas,
+        # para não disputar a placa de vídeo com a verificação de palavras.
+        self.busy: Callable[[], bool] | None = None
+        self.busy_poll_s = 2.0
         self._load()
         if autostart:
             threading.Thread(target=self._loop, daemon=True, name="cantae-prep").start()
@@ -244,6 +249,17 @@ class JobQueue:
             self._wake.clear()
             self.run_pending()
 
+    def _wait_idle(self, job: Job) -> None:
+        if not self.busy or not self.busy():
+            return
+        before = job.message
+        job.message = "Aguardando o fim da música para continuar"
+        self._save()
+        while self.busy():
+            time.sleep(self.busy_poll_s)
+        job.message = before
+        self._save()
+
     def _workdir(self, job: Job) -> Path:
         d = self.work_dir / job.id
         d.mkdir(parents=True, exist_ok=True)
@@ -260,6 +276,7 @@ class JobQueue:
             job.state = "error"
             job.message = str(exc) or exc.__class__.__name__
             shutil.rmtree(self.work_dir / job.id, ignore_errors=True)
+            self._drop_upload(job.source)
         self._save()
 
     def _acquire(self, job: Job) -> None:
@@ -270,11 +287,24 @@ class JobQueue:
         job.title, job.artist = job.fetched.title, job.fetched.artist
         job.state, job.message = "separating", "Separando voz e instrumental"
         self._save()
+        self._wait_idle(job)
         job.instrumental, job.vocals = self.steps.separate(job.fetched.wav, work)
+        self._drop_upload(job.source)  # daqui em diante a retomada não precisa mais do original
         job.message = "Buscando a letra"
+        self._wait_idle(job)
         job.suggestion = self.steps.find_lyrics(job.artist, job.title, job.vocals)
         job.state = "awaiting_lyrics"
         job.message = "Revise a letra e confirme" if job.suggestion else "Letra não encontrada: cole a letra"
+
+    def _drop_upload(self, source: str) -> None:
+        """Arquivo enviado pela página já foi convertido: a cópia enviada não é mais necessária."""
+        uploads = (self.work_dir.parent / "uploads").resolve()
+        try:
+            src = Path(source).resolve()
+        except (OSError, ValueError):
+            return
+        if src.parent.parent == uploads:
+            shutil.rmtree(src.parent, ignore_errors=True)
 
     def _unique_id(self, base: str) -> str:
         candidate, n = base, 2
@@ -286,11 +316,16 @@ class JobQueue:
     def _finish(self, job: Job) -> None:
         job.state, job.message = "aligning", "Alinhando a letra palavra a palavra"
         self._save()
+        self._wait_idle(job)
         lines = [l.strip() for l in job.lyrics.splitlines() if l.strip()]
         language = self.steps.language(job.vocals)
         aligned = self.steps.align(job.vocals, lines, language)
         job.message = "Extraindo a melodia"
         melody = self.steps.melody(job.vocals)
+        refine = getattr(self.steps, "refine", None)
+        if refine:
+            job.message = "Acertando o início das linhas pela voz"
+            aligned = refine(job.vocals, aligned, melody)
 
         sync_offset = 0
         if job.target_song_id:  # reprocessamento: mesma pasta, mesmos áudios

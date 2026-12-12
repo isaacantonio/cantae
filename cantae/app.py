@@ -7,13 +7,14 @@ import re
 import shutil
 import threading
 import uuid
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from cantae.library import list_songs, load_song, save_song, song_dir
+from cantae.library import VOCALS_FILE, list_songs, load_song, save_song, song_dir
 from cantae.prep.jobs import JobQueue
 from cantae.prep.timing import shift_lines
 from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_results
@@ -39,6 +40,12 @@ class SyncIn(BaseModel):
 
 class TimingIn(BaseModel):
     starts: list[float]
+
+
+def refine_lines(lines, vocals, melody):
+    from cantae.prep.onsets import refine_from_files
+
+    return refine_from_files(lines, vocals, melody)
 
 
 class VerifyIn(BaseModel):
@@ -94,6 +101,8 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
     settings.ensure_dirs()
     jobs = jobs or _real_jobs(settings)
     verifier = verifier or _real_verifier(settings)
+    if hasattr(verifier, "active"):
+        jobs.busy = verifier.active
 
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
@@ -149,6 +158,24 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
             raise HTTPException(400, str(e))
         save_song(s, settings.library_dir)
         return {"ok": True}
+
+    @app.post("/api/songs/{song_id}/timing/auto")
+    def auto_timing(song_id: str, apply: bool = False) -> dict:
+        """Sugere (ou aplica) o acerto do início das linhas pela voz isolada."""
+        s = _song_or_404(song_id)
+        try:
+            new_lines, _n = refine_lines(s.lines, song_dir(settings.library_dir, song_id) / VOCALS_FILE, s.melody)
+        except ImportError:
+            raise HTTPException(503, "Os modelos de IA não estão instalados.")
+        changes = [
+            {"index": i, "text": a.text, "before": a.start, "after": b.start}
+            for i, (a, b) in enumerate(zip(s.lines, new_lines))
+            if a.start != b.start
+        ]
+        if apply and changes:
+            s.lines = new_lines
+            save_song(s, settings.library_dir)
+        return {"changes": changes, "applied": apply and bool(changes)}
 
     # ---------- preparação ----------
     @app.get("/api/prep/jobs")
@@ -272,6 +299,15 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
         if not is_local(request.client.host if request.client else None) and not hub.valid(token):
             raise HTTPException(403, "Este celular não controla mais o Cantaê!")
         return hub.status()
+
+    @app.middleware("http")
+    async def same_site_only(request: Request, call_next):
+        # Um site qualquer aberto no Chrome não pode mandar o Cantaê! apagar músicas ou o ranking.
+        origin = request.headers.get("origin")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and origin:
+            if urlsplit(origin).netloc != request.headers.get("host", ""):
+                return JSONResponse({"detail": "Pedido de outro site recusado."}, status_code=403)
+        return await call_next(request)
 
     @app.middleware("http")
     async def phone_guard(request: Request, call_next):

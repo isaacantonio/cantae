@@ -212,11 +212,14 @@ $("btn-start").onclick = () =>
 
 // ---------------- Rodada ----------------
 let showPitchLine = localStorage.getItem("cantae.pitchLine") !== "off";
+let lastBuffer = null;
 
 async function startRound(songId, singer, { practice = false, guideVolume = 0.35 } = {}) {
   if (!engine.stream) await applyMic();
   const song = await api.song(songId);
-  const buffer = await engine.loadBuffer(instrumentalUrl(songId));
+  // A próxima pessoa costuma cantar a mesma música: reaproveita o áudio já decodificado.
+  if (lastBuffer?.id !== songId) lastBuffer = { id: songId, buffer: await engine.loadBuffer(instrumentalUrl(songId)) };
+  const buffer = lastBuffer.buffer;
   const guide = practice ? await engine.loadBuffer(vocalsUrl(songId)) : null;
   const latencyS = (session.latencyMs || 0) / 1000;
   round = {

@@ -28,7 +28,11 @@ class PlayerBook:
     def _read(self) -> dict[str, str]:
         if not self.path.is_file():
             return {}
-        return json.loads(self.path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}  # arquivo estragado não pode impedir de salvar placares
+        return data if isinstance(data, dict) else {}
 
     def upsert(self, name: str) -> dict:
         display = re.sub(r"\s+", " ", name).strip()
@@ -37,7 +41,9 @@ class PlayerBook:
             data = self._read()
             data[pid] = display
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp = self.path.with_suffix(".tmp")  # grava inteiro e troca: nunca fica pela metade
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.path)
         return {"id": pid, "name": display}
 
     def list(self) -> list[dict]:
