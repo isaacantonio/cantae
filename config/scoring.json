@@ -1,10 +1,11 @@
 {
   "frameMs": 20,
-  "wordToleranceS": 0.2,
-  "lineEntryWindowS": 0.4,
-  "wordVoicedFraction": 0.5,
+  "wordToleranceS": 0.1,
+  "lineEntryWindowS": 0.3,
+  "lineEntryWeight": 0.35,
+  "wordVoicedFraction": 0.6,
   "pitchFullSemitones": 1,
-  "pitchHalfSemitones": 2,
+  "pitchHalfSemitones": 2.5,
   "timingPoints": 700,
   "pitchPoints": 300,
   "wordsBonusPoints": 300

@@ -73,6 +73,28 @@ test("oitava abaixo conta como afinado", () => {
   assert.ok(r.pitch > 290, `pitch ${r.pitch}`);
 });
 
+test("cantar só metade da música não dá afinação cheia", () => {
+  const song = makeSong();
+  const s = new LiveScorer(song, cfg);
+  for (let t = 0; t <= 6; t += 0.02) {
+    const singing = t >= 1 && t < 2; // só a 1ª linha
+    s.addFrame(t, { voiced: singing, hz: singing ? 220 : null });
+  }
+  const r = s.snapshot();
+  assert.ok(Math.abs(r.pitch - 0.5 * 300) < 1, `pitch ${r.pitch}`);
+});
+
+test("peso da entrada da linha vem da configuração", () => {
+  const heavy = { ...cfg, lineEntryWeight: 0.5 };
+  const s = new LiveScorer(makeSong(), heavy);
+  // canta as palavras, mas entra 0,5 s atrasado em todas as linhas (fora da janela de 0,4 s)
+  for (let t = 0; t <= 6; t += 0.02) {
+    const singing = (t >= 1.5 && t < 2) || (t >= 3.5 && t < 4);
+    s.addFrame(t, { voiced: singing, hz: singing ? 220 : null });
+  }
+  assert.ok(s.snapshot().timing <= 0.5 * 700 + 1e-6);
+});
+
 test("linha vazia não altera o resultado", () => {
   const a = run(makeSong());
   const b = run(makeSong({ emptyLine: true }));

@@ -293,12 +293,12 @@ sequenceDiagram
 ### 7.2 Tempo (700 pontos)
 
 - **Por palavra:** considerada cantada no tempo quando há voz detectada durante a maior parte de sua duração, com tolerância antes e depois.
-- **Por linha:** bônus quando a entrada ocorre dentro da janela de início da linha.
+- **Por linha:** 65% vêm das palavras cantadas e 35% de entrar dentro da janela de início da linha. O peso alto da entrada é o que diferencia quem canta atrasado.
 - Cada linha pesa proporcionalmente ao seu número de palavras.
 
 ### 7.3 Afinação (300 pontos)
 
-- Avaliada apenas nos instantes em que a referência tem nota e o participante está cantando.
+- Avaliada **linha a linha**: dentro de cada linha, conta a precisão média das notas cantadas nos instantes em que a referência tem nota. Linha não cantada vale zero, de modo que cantar metade da música rende metade da afinação, e som contínuo fora das linhas não soma nada.
 - A comparação é feita em semitons, **desconsiderando a oitava**. Isso permite, por exemplo, que uma voz masculina cante uma oitava abaixo de uma referência feminina sem penalidade.
 
 ### 7.4 Palavras (bônus de 300 pontos)
@@ -308,19 +308,23 @@ sequenceDiagram
 3. As palavras transcritas são comparadas às esperadas com tolerância a pequenas variações de grafia.
 4. Bônus = percentual de palavras reconhecidas × 300.
 
-### 7.5 Parâmetros iniciais
+### 7.5 Parâmetros
 
-Valores de partida, ajustáveis em arquivo de configuração após os testes:
+Valores calibrados com a ferramenta `tools/calibrate.mjs`, que aplica o mesmo detector e placar do navegador à voz original de uma música em cenários simulados (perfeito, atrasado, desafinado, metade das linhas, fala, zumbido, silêncio). Ficam em `config/scoring.json`:
 
-| Parâmetro | Valor inicial |
+| Parâmetro | Valor |
 |---|---|
 | Intervalo de análise ao vivo | 20 ms |
-| Tolerância por palavra (antes e depois) | 0,2 s |
-| Janela de entrada da linha | ± 0,4 s |
+| Tolerância por palavra (antes e depois) | 0,1 s |
+| Fração mínima de voz na palavra | 60% |
+| Janela de entrada da linha | ± 0,3 s |
+| Peso da entrada na nota da linha | 35% |
 | Afinação — acerto total | até 1 semitom |
-| Afinação — acerto parcial (50%) | até 2 semitons |
+| Afinação — acerto parcial (50%) | até 2,5 semitons |
 | Peso tempo / afinação | 70% / 30% |
 | Bônus máximo de palavras | 300 pontos |
+
+Resultado da calibração (pré-pontuação ao vivo, máximo 1000): perfeito 934; 1 semitom desafinado 865; 2 semitons 800; 0,25 s atrasado 839; 0,5 s atrasado 686; metade das linhas 514; silêncio 0. Som contínuo sem letra ainda pontua alto no tempo (776), mas fica sem o bônus de palavras.
 
 ---
 

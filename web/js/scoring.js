@@ -27,8 +27,10 @@ export class LiveScorer {
         done: false,
       }));
     this.totalWords = this.lines.reduce((n, l) => n + l.words.length, 0);
-    this.pitchFrames = 0;
-    this.pitchCreditSum = 0;
+    for (const line of this.lines) {
+      line.pitchFrames = 0;
+      line.pitchCredit = 0;
+    }
     this.lastT = 0;
   }
 
@@ -47,14 +49,13 @@ export class LiveScorer {
       line.words.forEach((w, i) => {
         if (t >= w.start - tol && t <= w.end + tol) line.voiced[i] += 1;
       });
-    }
-
-    if (voiced && hz && this.melody) {
-      const idx = Math.round(t / this.melody.hopS);
-      const ref = this.melody.hz[idx];
-      if (ref && ref > 0) {
-        this.pitchFrames += 1;
-        this.pitchCreditSum += pitchCredit(semitoneDistance(hz, ref), this.cfg);
+      // Afinação medida dentro da linha: só quadros com voz e com nota de referência.
+      if (hz && this.melody && t >= line.start - tol && t <= line.end + tol) {
+        const ref = this.melody.hz[Math.round(t / this.melody.hopS)];
+        if (ref && ref > 0) {
+          line.pitchFrames += 1;
+          line.pitchCredit += pitchCredit(semitoneDistance(hz, ref), this.cfg);
+        }
       }
     }
   }
@@ -65,21 +66,21 @@ export class LiveScorer {
       const expected = Math.max(1, (w.end - w.start) / this.frameS);
       if (Math.min(1, line.voiced[i] / expected) >= this.cfg.wordVoicedFraction) ok += 1;
     });
-    return 0.8 * (ok / line.words.length) + 0.2 * (line.entered ? 1 : 0);
+    const entry = this.cfg.lineEntryWeight ?? 0.2;
+    return (1 - entry) * (ok / line.words.length) + entry * (line.entered ? 1 : 0);
   }
 
   snapshot() {
     let timingSum = 0;
-    let doneWords = 0;
+    let pitchSum = 0;
     for (const line of this.lines) {
       if (!line.done) continue;
       timingSum += this._lineScore(line) * line.words.length;
-      doneWords += line.words.length;
+      // linha não cantada vale zero; cantada vale a precisão média das notas
+      if (line.pitchFrames) pitchSum += (line.pitchCredit / line.pitchFrames) * line.words.length;
     }
     const timing = this.totalWords ? (this.cfg.timingPoints * timingSum) / this.totalWords : 0;
-    const avgCredit = this.pitchFrames ? this.pitchCreditSum / this.pitchFrames : 0;
-    const progress = this.totalWords ? doneWords / this.totalWords : 0;
-    const pitch = this.cfg.pitchPoints * avgCredit * progress;
+    const pitch = this.melody && this.totalWords ? (this.cfg.pitchPoints * pitchSum) / this.totalWords : 0;
 
     let lastLineEntered = null;
     for (const line of this.lines) {
