@@ -55,6 +55,9 @@ if errorlevel 1 (
   goto :falhou
 )
 
+rem Apaga do cache do uv as versoes antigas que nao sao mais usadas (evita acumular GB a cada atualizacao).
+uv cache prune >nul 2>nul
+
 echo [4/4] Atalhos na Area de Trabalho...
 rem CANTAE_ATALHOS permite escolher outra pasta para os atalhos (usado nos testes).
 powershell -NoProfile -Command "$d=$env:CANTAE_ATALHOS; if (-not $d) { $d=[Environment]::GetFolderPath('Desktop') }; $s=New-Object -ComObject WScript.Shell; foreach ($n in 'Iniciar Cantae','Iniciar Cantae (com celular)') { $l=$s.CreateShortcut($d + '\' + $n.Replace('Iniciar ','') + '.lnk'); $l.TargetPath='%~dp0' + $n + '.bat'; $l.WorkingDirectory='%~dp0'; $l.IconLocation='%SystemRoot%\System32\SHELL32.dll,168'; $l.Save() }"

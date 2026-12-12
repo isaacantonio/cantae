@@ -47,6 +47,7 @@ export const api = {
   song: (id) => request("GET", `/api/songs/${id}`),
   setSync: (id, syncOffsetMs) => request("PATCH", `/api/songs/${id}`, { syncOffsetMs }),
   setTiming: (id, starts) => request("PUT", `/api/songs/${id}/timing`, { starts }),
+  discardJob: (id) => request("DELETE", `/api/prep/jobs/${id}`),
   autoTiming: (id, apply) => request("POST", `/api/songs/${id}/timing/auto?apply=${apply ? "true" : "false"}`),
   deleteSong: (id) => request("DELETE", `/api/songs/${id}`),
   reprocess: (id) => request("POST", `/api/songs/${id}/reprocess`),
@@ -70,25 +71,32 @@ export const api = {
 
 // Placar que não conseguiu ser salvo fica guardado no navegador e é reenviado depois.
 const PENDING_KEY = "cantae.pendingResults";
+const PENDING_MAX = 50; // nunca guarda mais que isso (os mais antigos saem)
+
+function readPending() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Salva o placar; devolve a resposta do servidor (posição no ranking) ou null se ficou guardado. */
-export async function saveResultSafe(record) {
-  const pending = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+export async function saveResultSafe(record, send = api.saveResult) {
   const left = [];
-  for (const r of pending) {
+  // Só guarda para depois quando o servidor está fora; placar recusado não fica tentando para sempre.
+  const attempt = async (r) => {
     try {
-      await api.saveResult(r);
-    } catch {
-      left.push(r);
+      return await send(r);
+    } catch (err) {
+      if (err.message === OFFLINE_MSG) left.push(r);
+      return null;
     }
-  }
-  let res = null;
-  try {
-    res = await api.saveResult(record);
-  } catch {
-    left.push(record);
-  }
-  localStorage.setItem(PENDING_KEY, JSON.stringify(left));
+  };
+  for (const r of readPending()) await attempt(r);
+  const res = await attempt(record);
+  localStorage.setItem(PENDING_KEY, JSON.stringify(left.slice(-PENDING_MAX)));
   return res;
 }
 

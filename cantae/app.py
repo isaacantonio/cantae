@@ -207,6 +207,16 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
         except ValueError as e:
             raise HTTPException(400, str(e))
 
+    @app.delete("/api/prep/jobs/{job_id}")
+    def discard_job(job_id: str) -> dict:
+        try:
+            jobs.discard(job_id)
+        except KeyError:
+            raise HTTPException(404, "Job não encontrado")
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        return {"ok": True}
+
     @app.get("/api/system/disk")
     def disk() -> dict:
         free = shutil.disk_usage(settings.data_dir).free

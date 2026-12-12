@@ -107,6 +107,17 @@ export class AudioEngine {
     this._timer = null;
     if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    // Desliga os nós do microfone anterior: sem isso, cada troca de microfone deixa
+    // um gravador antigo processando áudio (memória e processador) até fechar a página.
+    for (const node of [this.micSource, this.analyser, this.recorder, this.monitorGain]) {
+      try {
+        node?.disconnect();
+      } catch {
+        /* já desligado */
+      }
+    }
+    if (this.recorder) this.recorder.port.onmessage = null;
+    this.micSource = this.analyser = this.recorder = this.monitorGain = null;
   }
 
   /** Cenário B: devolve a voz do microfone para a saída (caixa de som). */

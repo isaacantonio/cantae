@@ -115,3 +115,60 @@ def test_new_songs_get_refined_starts(settings):
     q.confirm_lyrics(job.id, "A", "M", "Uma linha")
     q.run_pending()
     assert load_song(settings.library_dir, q.get(job.id).song_id).lines[0].start == 0.25
+
+
+# ---------- lixo e acúmulo ----------
+def test_discard_removes_job_and_temp_files(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("https://youtu.be/x")
+    q.run_pending()
+    work = settings.temp_dir / "prep" / job.id
+    assert work.is_dir() and q.get(job.id).state == "awaiting_lyrics"
+    q.discard(job.id)
+    assert q.get(job.id) is None and not work.exists()
+    assert make_queue(settings, FakeSteps()).get(job.id) is None  # não volta ao reiniciar
+
+
+def test_cannot_discard_while_processing(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("https://youtu.be/x")
+    q.get(job.id).state = "separating"
+    with pytest.raises(ValueError):
+        q.discard(job.id)
+
+
+def test_old_unreviewed_lyrics_expire(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("https://youtu.be/x")
+    q.run_pending()
+    q.get(job.id).created -= 31 * 24 * 3600
+    q._save()
+    q2 = make_queue(settings, FakeSteps())
+    assert q2.get(job.id) is None
+    assert not (settings.temp_dir / "prep" / job.id).exists()
+
+
+def test_finished_jobs_are_capped_while_running(settings):
+    q = make_queue(settings, FakeSteps(fail_on="ruim"))
+    for _ in range(35):
+        q.submit("ruim")
+    q.run_pending()
+    assert len(q.list()) == 30
+
+
+def test_orphan_temp_folders_are_swept_on_start(settings):
+    orphan = settings.temp_dir / "prep" / "sobrou"
+    orphan.mkdir(parents=True)
+    (orphan / "audio.wav").write_bytes(b"x")
+    up = settings.temp_dir / "uploads" / "velho"
+    up.mkdir(parents=True)
+    (up / "a.mp3").write_bytes(b"x")
+    make_queue(settings, FakeSteps())
+    assert not orphan.exists() and not up.exists()
+
+
+def test_discard_api(settings):
+    c, q = client(settings)
+    job = q.submit("https://youtu.be/x")
+    assert c.delete(f"/api/prep/jobs/{job.id}").status_code == 200
+    assert c.delete(f"/api/prep/jobs/{job.id}").status_code == 404

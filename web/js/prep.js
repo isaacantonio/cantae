@@ -38,7 +38,10 @@ async function refreshJobs() {
       .reverse()
       .map((j) => {
         const [label, cls] = STATE_LABEL[j.state] || [j.state, ""];
-        const action = j.state === "awaiting_lyrics" ? `<button data-edit="${j.id}">Revisar letra</button>` : "";
+        const review = j.state === "awaiting_lyrics" ? `<button data-edit="${j.id}">Revisar letra</button> ` : "";
+        const busy = ["downloading", "separating", "aligning"].includes(j.state);
+        const discardLabel = j.state === "done" ? "Tirar da lista" : "Descartar";
+        const action = review + (busy ? "" : `<button class="secondary mini" data-discard="${j.id}" title="Remove da lista e apaga os arquivos temporários">${discardLabel}</button>`);
         const name = j.title ? `${esc(j.artist || "")}${j.artist ? " — " : ""}${esc(j.title)}` : "—";
         return `<tr><td class="muted" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(j.source)}</td>
           <td>${name}</td><td><span class="pill ${cls}">${label}</span> <span class="muted">${esc(j.message)}</span></td><td>${action}</td></tr>`;
@@ -52,7 +55,20 @@ async function refreshJobs() {
   }
 }
 
-$("jobs").addEventListener("click", (e) => {
+$("jobs").addEventListener("click", async (e) => {
+  const discard = e.target.dataset.discard;
+  if (discard) {
+    const j = jobs.find((x) => x.id === discard);
+    if (j.state !== "done" && !confirm("Descartar esta música da fila? O que já foi baixado e separado será apagado.")) return;
+    try {
+      await api.discardJob(discard);
+    } catch (err) {
+      alert(err.message);
+    }
+    if (editing === discard) $("lyrics-panel").classList.add("hidden");
+    refreshJobs();
+    return;
+  }
   const id = e.target.dataset.edit;
   if (!id) return;
   const j = jobs.find((x) => x.id === id);

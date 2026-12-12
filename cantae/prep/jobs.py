@@ -28,6 +28,9 @@ from cantae.library import (
 from cantae.prep.download import Fetched
 
 STATES = ("queued", "downloading", "separating", "awaiting_lyrics", "aligning", "done", "error")
+RUNNING = ("downloading", "separating", "aligning")
+KEEP_FINISHED = 30  # jobs concluídos que continuam na lista
+AWAITING_MAX_AGE_S = 30 * 24 * 3600  # letra não revisada em 30 dias: descarta (cada um guarda ~50 MB)
 
 
 class PrepSteps(Protocol):
@@ -54,6 +57,7 @@ class Job:
     instrumental: Path | None = field(default=None, repr=False)
     vocals: Path | None = field(default=None, repr=False)
     target_song_id: str | None = None  # reprocessamento: sobrescreve esta música
+    created: float = field(default_factory=time.time)
 
     def to_store(self) -> dict:
         f = self.fetched
@@ -61,6 +65,7 @@ class Job:
             **self.to_dict(),
             "lyrics": self.lyrics,
             "targetSongId": self.target_song_id,
+            "created": self.created,
             "instrumental": str(self.instrumental) if self.instrumental else None,
             "vocals": str(self.vocals) if self.vocals else None,
             "fetched": None
@@ -88,6 +93,7 @@ class Job:
             song_id=d.get("songId"),
             lyrics=d.get("lyrics"),
             target_song_id=d.get("targetSongId"),
+            created=d.get("created") or time.time(),
             instrumental=Path(d["instrumental"]) if d.get("instrumental") else None,
             vocals=Path(d["vocals"]) if d.get("vocals") else None,
             fetched=None
@@ -167,6 +173,24 @@ class JobQueue:
         self._save()
         return job
 
+    def discard(self, job_id: str) -> None:
+        """Tira um job da lista e apaga os arquivos temporários dele."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise KeyError(job_id)
+            if job.state in RUNNING:
+                raise ValueError("Esta música está sendo processada agora; espere terminar.")
+            del self._jobs[job_id]
+            if job_id in self._pending:
+                self._pending.remove(job_id)
+        self._cleanup(job)
+        self._save()
+
+    def _cleanup(self, job: Job) -> None:
+        shutil.rmtree(self.work_dir / job.id, ignore_errors=True)
+        self._drop_upload(job.source)
+
     def list(self) -> list[Job]:
         with self._lock:
             return list(self._jobs.values())
@@ -216,12 +240,10 @@ class JobQueue:
 
     def _load(self) -> None:
         """Retoma a fila depois de o servidor fechar: nada se perde."""
-        if not self._store.is_file():
-            return
         try:
-            data = json.loads(self._store.read_text(encoding="utf-8"))
+            data = json.loads(self._store.read_text(encoding="utf-8")) if self._store.is_file() else {}
         except (OSError, json.JSONDecodeError):
-            return
+            data = {}
         for d in data.get("jobs", []):
             job = Job.from_store(d)
             files_ok = bool(job.vocals and job.vocals.is_file() and job.instrumental and job.instrumental.is_file())
@@ -237,10 +259,38 @@ class JobQueue:
                 job.state, job.message, job.lyrics = "queued", "Na fila (retomada)", None
                 self._pending.append(job.id)
             self._jobs[job.id] = job
-        finished = [j.id for j in self._jobs.values() if j.state in ("done", "error")]
-        for old in finished[:-30]:  # guarda só os 30 últimos concluídos
-            del self._jobs[old]
+        self._prune()
+        self._sweep_orphans()
         self._save()
+
+    def _prune(self) -> None:
+        """Lista não cresce para sempre: só os últimos concluídos e letras pendentes recentes."""
+        now = time.time()
+        with self._lock:
+            finished = [j.id for j in self._jobs.values() if j.state in ("done", "error")]
+            drop = finished[:-KEEP_FINISHED] if len(finished) > KEEP_FINISHED else []
+            drop += [
+                j.id
+                for j in self._jobs.values()
+                if j.state == "awaiting_lyrics" and now - j.created > AWAITING_MAX_AGE_S
+            ]
+            gone = [self._jobs.pop(i) for i in drop]
+        for job in gone:
+            self._cleanup(job)
+
+    def _sweep_orphans(self) -> None:
+        """Apaga pastas temporárias que nenhum job usa mais (ex.: computador desligou no meio)."""
+        live = set(self._jobs)
+        if self.work_dir.is_dir():
+            for d in self.work_dir.iterdir():
+                if d.is_dir() and d.name not in live:
+                    shutil.rmtree(d, ignore_errors=True)
+        uploads = self.work_dir.parent / "uploads"
+        if uploads.is_dir():
+            used = {Path(j.source).resolve().parent for j in self._jobs.values() if not j.source.startswith(("http://", "https://"))}
+            for d in uploads.iterdir():
+                if d.is_dir() and d.resolve() not in used:
+                    shutil.rmtree(d, ignore_errors=True)
 
     # ---------- interno ----------
     def _loop(self) -> None:
@@ -275,8 +325,8 @@ class JobQueue:
             traceback.print_exc()
             job.state = "error"
             job.message = str(exc) or exc.__class__.__name__
-            shutil.rmtree(self.work_dir / job.id, ignore_errors=True)
-            self._drop_upload(job.source)
+            self._cleanup(job)
+        self._prune()
         self._save()
 
     def _acquire(self, job: Job) -> None:
