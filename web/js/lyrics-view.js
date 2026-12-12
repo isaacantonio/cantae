@@ -31,23 +31,6 @@ export function nextEntryIn(lines, t) {
   return gap > MIN_GAP_S ? gap : null;
 }
 
-const DOT_S = 0.5; // cada bolinha vale meio segundo
-const DOTS_MIN_GAP_S = 1; // só depois de uma pausa: no meio de um trecho corrido não dá tempo
-
-/**
- * Bolinhas de contagem (3, 2, 1) nos 1,5 s antes de uma linha que vem depois de uma pausa.
- * Retorna 0 quando não há contagem a mostrar.
- */
-export function entryDots(lines, t) {
-  const i = lines.findIndex((l) => l.start > t);
-  if (i < 0) return 0;
-  const left = lines[i].start - t;
-  if (left > 3 * DOT_S) return 0;
-  const prev = lines[i - 1];
-  if (prev && (t < prev.end || lines[i].start - prev.end < DOTS_MIN_GAP_S)) return 0;
-  return Math.min(3, Math.ceil(left / DOT_S));
-}
-
 function escapeHtml(s) {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }

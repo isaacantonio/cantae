@@ -4,7 +4,7 @@ import { cheerFor, maxScore, medalsFor } from "./medals.js";
 import { PitchLine } from "./pitch-line.js";
 import { AudioEngine, listInputs } from "./audio-engine.js";
 import { loadScoringConfig, loadSession, saveSession } from "./config.js";
-import { LyricsRenderer, entryDots, nextEntryIn } from "./lyrics-view.js";
+import { LyricsRenderer, nextEntryIn } from "./lyrics-view.js";
 import { signedSemitones } from "./pitch.js";
 import { LiveScorer } from "./scoring.js";
 import { encodeWav } from "./wav.js";
@@ -313,13 +313,6 @@ function tick() {
     $("feedback").textContent = "No tempo!";
     clearTimeout(round.feedbackTimer);
     round.feedbackTimer = setTimeout(() => ($("feedback").textContent = ""), 1200);
-  }
-
-  const dots = entryDots(lines, t - round.displayDelayS);
-  if (dots !== round.dots) {
-    round.dots = dots;
-    $("entry-dots").classList.toggle("show", dots > 0);
-    [...$("entry-dots").children].forEach((d, i) => d.classList.toggle("on", i < dots));
   }
 
   const gap = nextEntryIn(lines, t - round.displayDelayS);
