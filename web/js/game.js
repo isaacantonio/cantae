@@ -47,7 +47,8 @@ function updateScenarioHelp() {
 
 async function applyMic() {
   await engine.openMic({ deviceId: $("device").value, scenario: scenario() });
-  engine.enableMonitor(scenario() === "B");
+  // O retorno (voz na caixa) só liga durante a música; fora dela evita microfonia.
+  engine.enableMonitor(false);
   session = saveSession({ deviceId: $("device").value, scenario: scenario() });
 }
 
@@ -57,9 +58,7 @@ $("btn-latency").onclick = async () => {
   $("latency-out").textContent = "medindo…";
   try {
     await applyMic();
-    engine.enableMonitor(false);
     const ms = await engine.measureLatency();
-    engine.enableMonitor(scenario() === "B");
     session = saveSession({ latencyMs: ms });
     $("latency-out").textContent = `${ms} ms`;
   } catch (err) {
@@ -175,6 +174,7 @@ async function startRound(songId, singer) {
   }
   $("countdown").classList.add("hidden");
 
+  engine.enableMonitor((session.scenario || "A") === "B");
   engine.play(buffer).then(() => endRound());
   round.offFrame = engine.onFrame(onFrame);
   tick();
@@ -240,6 +240,7 @@ async function endRound({ abort = false } = {}) {
   round.ended = true;
   cancelAnimationFrame(round.raf);
   round.offFrame?.();
+  engine.enableMonitor(false);
   if (round.paused) await engine.resume();
   engine.stop();
 
