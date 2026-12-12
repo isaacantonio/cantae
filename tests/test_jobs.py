@@ -102,6 +102,68 @@ def test_confirm_with_empty_lyrics_is_rejected(settings):
         raise AssertionError("esperava ValueError")
 
 
+def _make_song(settings, q):
+    job = q.submit("x")
+    q.run_pending()
+    q.confirm_lyrics(job.id, "Artista", "Música", "Primeira linha\nSegunda linha")
+    q.run_pending()
+    return q.get(job.id).song_id
+
+
+def test_reprocess_realigns_same_song(settings):
+    q = make_queue(settings, FakeSteps())
+    song_id = _make_song(settings, q)
+    job = q.reprocess(song_id)
+    assert job.state == "awaiting_lyrics"
+    assert job.suggestion == "Primeira linha\nSegunda linha"
+    q.confirm_lyrics(job.id, "Artista", "Música", "Linha nova\nOutra\nTerceira")
+    q.run_pending()
+    assert q.get(job.id).state == "done", q.get(job.id).message
+    assert q.get(job.id).song_id == song_id
+    song = load_song(settings.library_dir, song_id)
+    assert [l.text for l in song.lines] == ["Linha nova", "Outra", "Terceira"]
+    assert (settings.library_dir / song_id / "instrumental.wav").read_bytes() == b"inst"
+    assert not (settings.library_dir / "artista-musica-2").exists()
+
+
+def test_reprocess_unknown_song(settings):
+    q = make_queue(settings, FakeSteps())
+    try:
+        q.reprocess("nao-existe")
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("esperava KeyError")
+
+
+def test_queue_survives_restart(settings):
+    q = make_queue(settings, FakeSteps())
+    waiting = q.submit("a")
+    q.run_pending()  # fica aguardando letra
+    queued = q.submit("b")  # não chegou a rodar
+
+    q2 = make_queue(settings, FakeSteps())
+    assert q2.get(waiting.id).state == "awaiting_lyrics"
+    assert q2.get(waiting.id).suggestion == "Primeira linha\nSegunda linha"
+    assert q2.get(queued.id).state == "queued"
+    q2.run_pending()
+    assert q2.get(queued.id).state == "awaiting_lyrics"
+    q2.confirm_lyrics(waiting.id, "Artista", "Música", "a")
+    q2.run_pending()
+    assert q2.get(waiting.id).state == "done", q2.get(waiting.id).message
+
+
+def test_interrupted_step_restarts(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("a")
+    job.state = "separating"  # simula queda no meio da separação
+    q._save()
+    q2 = make_queue(settings, FakeSteps())
+    assert q2.get(job.id).state == "queued"
+    q2.run_pending()
+    assert q2.get(job.id).state == "awaiting_lyrics"
+
+
 def test_guess_artist_title():
     assert guess_artist_title("Artista - Música (Official Video)", "x") == ("Artista", "Música")
     assert guess_artist_title("Música [Lyrics]", "Artista - Topic") == ("Artista", "Música")

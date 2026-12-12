@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from cantae.library import list_songs, load_song, save_song, song_dir
 from cantae.prep.jobs import JobQueue
+from cantae.prep.timing import shift_lines
 from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_results
 from cantae.results import append_result
 from cantae.settings import Settings, get_settings
@@ -30,6 +31,10 @@ class LyricsIn(BaseModel):
 
 class SyncIn(BaseModel):
     syncOffsetMs: int
+
+
+class TimingIn(BaseModel):
+    starts: list[float]
 
 
 class VerifyIn(BaseModel):
@@ -103,6 +108,27 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
     def patch_song(song_id: str, body: SyncIn) -> dict:
         s = _song_or_404(song_id)
         s.sync_offset_ms = body.syncOffsetMs
+        save_song(s, settings.library_dir)
+        return {"ok": True}
+
+    @app.delete("/api/songs/{song_id}")
+    def delete_song(song_id: str) -> dict:
+        _song_or_404(song_id)
+        shutil.rmtree(song_dir(settings.library_dir, song_id))
+        return {"ok": True}
+
+    @app.post("/api/songs/{song_id}/reprocess")
+    def reprocess_song(song_id: str) -> dict:
+        _song_or_404(song_id)
+        return jobs.reprocess(song_id).to_dict()
+
+    @app.put("/api/songs/{song_id}/timing")
+    def set_timing(song_id: str, body: TimingIn) -> dict:
+        s = _song_or_404(song_id)
+        try:
+            s.lines = shift_lines(s.lines, body.starts)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
         save_song(s, settings.library_dir)
         return {"ok": True}
 

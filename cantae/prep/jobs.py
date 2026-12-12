@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import threading
 import traceback
@@ -16,6 +17,7 @@ from cantae.library import (
     INSTRUMENTAL_FILE,
     VOCALS_FILE,
     Line,
+    load_song,
     Melody,
     Song,
     save_song,
@@ -50,6 +52,53 @@ class Job:
     fetched: Fetched | None = field(default=None, repr=False)
     instrumental: Path | None = field(default=None, repr=False)
     vocals: Path | None = field(default=None, repr=False)
+    target_song_id: str | None = None  # reprocessamento: sobrescreve esta música
+
+    def to_store(self) -> dict:
+        f = self.fetched
+        return {
+            **self.to_dict(),
+            "lyrics": self.lyrics,
+            "targetSongId": self.target_song_id,
+            "instrumental": str(self.instrumental) if self.instrumental else None,
+            "vocals": str(self.vocals) if self.vocals else None,
+            "fetched": None
+            if f is None
+            else {
+                "wav": str(f.wav),
+                "title": f.title,
+                "artist": f.artist,
+                "thumbnail": str(f.thumbnail) if f.thumbnail else None,
+                "durationS": f.duration_s,
+            },
+        }
+
+    @classmethod
+    def from_store(cls, d: dict) -> "Job":
+        f = d.get("fetched")
+        return cls(
+            id=d["id"],
+            source=d["source"],
+            state=d["state"],
+            message=d.get("message", ""),
+            title=d.get("title"),
+            artist=d.get("artist"),
+            suggestion=d.get("suggestion"),
+            song_id=d.get("songId"),
+            lyrics=d.get("lyrics"),
+            target_song_id=d.get("targetSongId"),
+            instrumental=Path(d["instrumental"]) if d.get("instrumental") else None,
+            vocals=Path(d["vocals"]) if d.get("vocals") else None,
+            fetched=None
+            if not f
+            else Fetched(
+                wav=Path(f["wav"]),
+                title=f["title"],
+                artist=f.get("artist"),
+                thumbnail=Path(f["thumbnail"]) if f.get("thumbnail") else None,
+                duration_s=f["durationS"],
+            ),
+        )
 
     def to_dict(self) -> dict:
         return {
@@ -73,6 +122,8 @@ class JobQueue:
         self._pending: deque[str] = deque()
         self._lock = threading.Lock()
         self._wake = threading.Event()
+        self._store = work_dir / "jobs.json"
+        self._load()
         if autostart:
             threading.Thread(target=self._loop, daemon=True, name="cantae-prep").start()
 
@@ -82,7 +133,33 @@ class JobQueue:
         with self._lock:
             self._jobs[job.id] = job
             self._pending.append(job.id)
+        self._save()
         self._wake.set()
+        return job
+
+    def reprocess(self, song_id: str) -> Job:
+        """Abre uma música pronta para revisar a letra e alinhar de novo (mesma música)."""
+        folder = song_dir(self.library_dir, song_id)
+        if not (folder / "song.json").is_file():
+            raise KeyError(song_id)
+        song = load_song(self.library_dir, song_id)
+        vocals, inst = folder / VOCALS_FILE, folder / INSTRUMENTAL_FILE
+        job = Job(
+            id=uuid.uuid4().hex[:10],
+            source=song.source,
+            state="awaiting_lyrics",
+            message="Revise a letra e confirme para alinhar de novo",
+            title=song.title,
+            artist=song.artist,
+            suggestion="\n".join(l.text for l in song.lines),
+            target_song_id=song_id,
+            instrumental=inst,
+            vocals=vocals,
+            fetched=Fetched(wav=vocals, title=song.title, artist=song.artist, thumbnail=None, duration_s=song.duration_s),
+        )
+        with self._lock:
+            self._jobs[job.id] = job
+        self._save()
         return job
 
     def list(self) -> list[Job]:
@@ -110,6 +187,7 @@ class JobQueue:
         job.message = "Na fila para alinhar a letra"
         with self._lock:
             self._pending.append(job.id)
+        self._save()
         self._wake.set()
         return job
 
@@ -121,6 +199,40 @@ class JobQueue:
                     return
                 job = self._jobs[self._pending.popleft()]
             self._process(job)
+
+    # ---------- persistência ----------
+    def _save(self) -> None:
+        with self._lock:
+            data = {"jobs": [j.to_store() for j in self._jobs.values()], "pending": list(self._pending)}
+        self._store.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._store.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self._store)
+
+    def _load(self) -> None:
+        """Retoma a fila depois de o servidor fechar: nada se perde."""
+        if not self._store.is_file():
+            return
+        try:
+            data = json.loads(self._store.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        for d in data.get("jobs", []):
+            job = Job.from_store(d)
+            files_ok = bool(job.vocals and job.vocals.is_file() and job.instrumental and job.instrumental.is_file())
+            if job.state in ("done", "error"):
+                pass
+            elif job.state == "awaiting_lyrics" or (job.lyrics is not None and job.state in ("queued", "aligning")):
+                if not files_ok:
+                    job.state, job.message = "error", "Arquivos temporários perdidos: adicione a música de novo"
+                elif job.state != "awaiting_lyrics":
+                    job.state, job.message = "queued", "Na fila para alinhar a letra"
+                    self._pending.append(job.id)
+            else:  # parou no meio do download/separação: recomeça do zero
+                job.state, job.message, job.lyrics = "queued", "Na fila (retomada)", None
+                self._pending.append(job.id)
+            self._jobs[job.id] = job
+        self._save()
 
     # ---------- interno ----------
     def _loop(self) -> None:
@@ -145,13 +257,16 @@ class JobQueue:
             job.state = "error"
             job.message = str(exc) or exc.__class__.__name__
             shutil.rmtree(self.work_dir / job.id, ignore_errors=True)
+        self._save()
 
     def _acquire(self, job: Job) -> None:
         work = self._workdir(job)
         job.state, job.message = "downloading", "Baixando e convertendo o áudio"
+        self._save()
         job.fetched = self.steps.fetch(job.source, work)
         job.title, job.artist = job.fetched.title, job.fetched.artist
         job.state, job.message = "separating", "Separando voz e instrumental"
+        self._save()
         job.instrumental, job.vocals = self.steps.separate(job.fetched.wav, work)
         job.message = "Buscando a letra"
         job.suggestion = self.steps.find_lyrics(job.artist, job.title, job.vocals)
@@ -167,19 +282,27 @@ class JobQueue:
 
     def _finish(self, job: Job) -> None:
         job.state, job.message = "aligning", "Alinhando a letra palavra a palavra"
+        self._save()
         lines = [l.strip() for l in job.lyrics.splitlines() if l.strip()]
         language = self.steps.language(job.vocals)
         aligned = self.steps.align(job.vocals, lines, language)
         job.message = "Extraindo a melodia"
         melody = self.steps.melody(job.vocals)
 
-        song_id = self._unique_id(slugify(job.artist, job.title))
-        dest = song_dir(self.library_dir, song_id)
-        dest.mkdir(parents=True)
-        shutil.copyfile(job.instrumental, dest / INSTRUMENTAL_FILE)
-        shutil.copyfile(job.vocals, dest / VOCALS_FILE)
-        if job.fetched.thumbnail and job.fetched.thumbnail.is_file():
-            shutil.copyfile(job.fetched.thumbnail, dest / COVER_FILE)
+        sync_offset = 0
+        if job.target_song_id:  # reprocessamento: mesma pasta, mesmos áudios
+            song_id = job.target_song_id
+            dest = song_dir(self.library_dir, song_id)
+            if (dest / "song.json").is_file():
+                sync_offset = load_song(self.library_dir, song_id).sync_offset_ms
+        else:
+            song_id = self._unique_id(slugify(job.artist, job.title))
+            dest = song_dir(self.library_dir, song_id)
+            dest.mkdir(parents=True)
+            shutil.copyfile(job.instrumental, dest / INSTRUMENTAL_FILE)
+            shutil.copyfile(job.vocals, dest / VOCALS_FILE)
+            if job.fetched.thumbnail and job.fetched.thumbnail.is_file():
+                shutil.copyfile(job.fetched.thumbnail, dest / COVER_FILE)
         save_song(
             Song(
                 id=song_id,
@@ -187,6 +310,7 @@ class JobQueue:
                 artist=job.artist,
                 language=language,
                 duration_s=job.fetched.duration_s,
+                sync_offset_ms=sync_offset,
                 source=job.source,
                 lines=aligned,
                 melody=melody,

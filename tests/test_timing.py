@@ -1,5 +1,5 @@
 from cantae.library import Line, Word
-from cantae.prep.timing import tidy_lines
+from cantae.prep.timing import shift_lines, tidy_lines
 
 
 def line(*words):
@@ -27,6 +27,26 @@ def test_zero_length_word_gets_minimum_without_overlapping_next():
     assert abs(mas.end - 128.15) < 1e-6
     out = tidy_lines([line(("a", 5.0, 5.0), ("b", 5.05, 5.4))])
     assert out[0].words[0].end == 5.05
+
+
+def test_shift_lines_moves_words_with_line():
+    src = [line(("um", 1.0, 1.5), ("dois", 1.5, 2.0)), line(("tres", 3.0, 4.0))]
+    out = shift_lines(src, [1.3, 3.0])
+    assert [(w.start, w.end) for w in out[0].words] == [(1.3, 1.8), (1.8, 2.3)]
+    assert (out[0].start, out[0].end) == (1.3, 2.3)
+    assert out[1].model_dump() == src[1].model_dump()
+
+
+def test_shift_lines_clips_overlap_with_next_line():
+    src = [line(("um", 1.0, 2.0)), line(("dois", 2.5, 3.0))]
+    out = shift_lines(src, [2.0, 2.5])
+    assert out[0].end <= 2.5
+    assert out[0].words[0].end - out[0].words[0].start >= 0.15
+
+
+def test_shift_lines_never_negative():
+    out = shift_lines([line(("um", 1.0, 2.0))], [-3.0])
+    assert out[0].start == 0.0
 
 
 def test_normal_line_unchanged():
