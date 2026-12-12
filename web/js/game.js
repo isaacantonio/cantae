@@ -112,7 +112,7 @@ async function openLibrary() {
   $("song-grid").innerHTML = songs
     .map(
       (s) => `<div class="song-card" data-id="${s.id}">
-        ${s.hasCover ? `<img src="${coverUrl(s.id)}" alt="">` : `<div class="cover">🎤</div>`}
+        ${s.hasCover ? `<img src="${coverUrl(s.id)}" alt="">` : `<div class="cover">♫</div>`}
         <div class="meta"><div class="title">${esc(s.title)}</div><div class="muted">${esc(s.artist || "")}</div></div>
       </div>`,
     )
