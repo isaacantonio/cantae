@@ -23,8 +23,11 @@ let engine;
 let session = loadSession();
 let selectedSong = null;
 let round = null;
+let currentScreen = null;
+let lastResult = null; // para o celular mostrar o resultado
 
 function show(screen) {
+  currentScreen = screen;
   SCREENS.forEach((s) => $(s).classList.toggle("hidden", s !== screen));
   $("topbar").classList.toggle("hidden", screen === "screen-stage");
 }
@@ -348,6 +351,7 @@ async function endRound({ abort = false } = {}) {
   const r = round;
   round = null;
   const total = Math.round(live.total) + words.bonus;
+  lastResult = { singer: r.singer, title: r.song.title, total, practice: r.practice };
   const scores = { timing: live.timing, pitch: live.pitch, ratio: words.ratio, total, verified };
 
   $("result-singer").textContent = `${r.singer} · ${r.song.title}${r.practice ? " · treino" : ""}`;
@@ -388,14 +392,19 @@ async function endRound({ abort = false } = {}) {
 
 $("btn-next").onclick = () => openLibrary();
 
+async function togglePause() {
+  if (!round || round.ended) return;
+  round.paused = !round.paused;
+  if (round.paused) await engine.pause();
+  else await engine.resume();
+  $("feedback").textContent = round.paused ? "Pausado" : "";
+}
+
 document.addEventListener("keydown", async (e) => {
   if (!round || round.ended) return;
   if (e.code === "Space") {
     e.preventDefault();
-    round.paused = !round.paused;
-    if (round.paused) await engine.pause();
-    else await engine.resume();
-    $("feedback").textContent = round.paused ? "Pausado" : "";
+    togglePause();
   } else if (e.key === "n" || e.key === "N") {
     endRound();
   } else if (e.key === "Escape") {
@@ -412,6 +421,104 @@ document.addEventListener("keydown", async (e) => {
   }
 });
 
+// ---------------- Celular (controle remoto) ----------------
+async function remotePost(url) {
+  const res = await fetch(url, { method: "POST" });
+  return res.json();
+}
+
+async function showRemote(newPhone = false) {
+  $("remote-box").classList.remove("hidden");
+  const info = await fetch("/api/remote/info").then((r) => r.json());
+  if (!info.lan) {
+    $("remote-qr").innerHTML = "";
+    $("remote-url").textContent = "";
+    $("remote-text").textContent =
+      "Para usar o celular, feche o Cantaê! e abra pelo atalho “Iniciar Cantae (com celular)”. O celular precisa estar no mesmo Wi-Fi.";
+    $("btn-remote-switch").classList.add("hidden");
+    return;
+  }
+  $("btn-remote-switch").classList.remove("hidden");
+  if (!info.paired || newPhone || !$("remote-qr").innerHTML) {
+    const p = await remotePost("/api/remote/pair");
+    $("remote-qr").innerHTML = p.qrSvg;
+    $("remote-url").textContent = p.url;
+  }
+  $("remote-text").textContent =
+    "Aponte a câmera do celular para o QR code (mesmo Wi-Fi). Para passar o controle para outro celular, clique em Trocar celular: o anterior deixa de funcionar.";
+}
+$("btn-remote").onclick = () => showRemote().catch((e) => alert(e.message));
+$("btn-remote-switch").onclick = () => showRemote(true).catch((e) => alert(e.message));
+$("btn-remote-close").onclick = () => $("remote-box").classList.add("hidden");
+
+function remoteStatus() {
+  if (currentScreen === "screen-stage" && round) {
+    return {
+      screen: "stage",
+      singer: round.singer,
+      title: round.song.title,
+      practice: round.practice,
+      paused: round.paused,
+      score: Number($("score").textContent) || 0,
+    };
+  }
+  if (currentScreen === "screen-result") return { screen: "result", ...lastResult };
+  return { screen: "library" };
+}
+
+async function runRemoteCommand(cmd) {
+  if (cmd.type === "pause") return togglePause();
+  if (cmd.type === "end") return round && endRound();
+  if (cmd.type === "next") return currentScreen === "screen-result" && openLibrary();
+  if (cmd.type === "start" && !round && cmd.singer && cmd.songId) {
+    if (currentScreen !== "screen-library") await openLibrary();
+    $("singer").value = cmd.singer;
+    document.querySelector(`input[name="mode"][value="${cmd.practice ? "practice" : "score"}"]`).click();
+    selectedSong = cmd.songId;
+    renderGrid();
+    await startRound(cmd.songId, cmd.singer, { practice: !!cmd.practice, guideVolume: Number($("guide").value) / 100 }).catch((err) => {
+      round = null;
+      openLibrary().catch(() => {});
+      console.warn(err);
+    });
+  }
+}
+
+async function remoteLoop() {
+  try {
+    await fetch("/api/remote/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(remoteStatus()),
+    });
+    const cmds = await fetch("/api/remote/commands").then((r) => r.json());
+    for (const c of cmds) runRemoteCommand(c);
+  } catch {
+    /* servidor fora: a faixa vermelha já avisa */
+  }
+}
+
+async function startRemote() {
+  try {
+    const info = await fetch("/api/remote/info").then((r) => r.json());
+    if (!info.lan) return;
+    setInterval(remoteLoop, 1000);
+    // O navegador só libera o som depois de um clique na página do computador.
+    if (!navigator.userActivation?.hasBeenActive) {
+      const bar = document.createElement("div");
+      bar.className = "offline-bar unlock-bar";
+      bar.textContent = "📱 Modo celular ligado: clique uma vez nesta tela para liberar o som.";
+      document.body.prepend(bar);
+      document.addEventListener("pointerdown", () => {
+        bar.remove();
+        engine.ctx.resume();
+      }, { once: true });
+    }
+  } catch {
+    /* sem servidor */
+  }
+}
+
 // ---------------- Início ----------------
 async function init() {
   cfg = await loadScoringConfig();
@@ -419,6 +526,7 @@ async function init() {
   if (session.voiceThreshold) engine.voiceThreshold = session.voiceThreshold;
   if (session.configured) openLibrary();
   else openSetup();
+  startRemote();
 }
 
 init();

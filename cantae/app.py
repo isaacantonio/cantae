@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import threading
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -15,6 +17,8 @@ from cantae.library import list_songs, load_song, save_song, song_dir
 from cantae.prep.jobs import JobQueue
 from cantae.prep.timing import shift_lines
 from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_results
+from cantae.remote import PORT as REMOTE_PORT
+from cantae.remote import RemoteHub, is_local, lan_ip, phone_may_access, qr_svg
 from cantae.results import append_result
 from cantae.settings import Settings, get_settings
 
@@ -76,8 +80,17 @@ def _real_verifier(settings: Settings):
     return VerifySessions(settings.temp_dir, transcribe, isolate=isolate, bonus_points=settings.scoring()["wordsBonusPoints"])
 
 
-def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> FastAPI:
+class CommandIn(BaseModel):
+    token: str
+    type: str
+    singer: str | None = None
+    songId: str | None = None
+    practice: bool = False
+
+
+def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: bool | None = None) -> FastAPI:
     settings = settings or get_settings()
+    lan = os.environ.get("CANTAE_LAN") == "1" if lan is None else lan
     settings.ensure_dirs()
     jobs = jobs or _real_jobs(settings)
     verifier = verifier or _real_verifier(settings)
@@ -85,6 +98,11 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
     players = PlayerBook(settings.players_file)
+    hub = RemoteHub()
+
+    def _local_only(request: Request) -> None:
+        if not is_local(request.client.host if request.client else None):
+            raise HTTPException(403, "Só no computador do Cantaê!")
 
     def _song_or_404(song_id: str):
         if not re.fullmatch(r"[a-z0-9-]+", song_id) or not (song_dir(settings.library_dir, song_id) / "song.json").is_file():
@@ -209,6 +227,62 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None) -> Fa
     @app.post("/api/ranking/clear")
     def clear_ranking() -> dict:
         return {"archived": archive_results(settings.results_file, settings.archive_dir)}
+
+    # ---------- celular (controle remoto) ----------
+    @app.post("/api/remote/pair")
+    def remote_pair(request: Request) -> dict:
+        _local_only(request)
+        if not lan:
+            return {"lan": False}
+        token = hub.pair()
+        url = f"http://{lan_ip()}:{REMOTE_PORT}/remote.html#t={token}"
+        return {"lan": True, "token": token, "url": url, "qrSvg": qr_svg(url)}
+
+    @app.get("/api/remote/info")
+    def remote_info(request: Request) -> dict:
+        _local_only(request)
+        return {"lan": lan, "paired": bool(hub.token)}
+
+    @app.post("/api/remote/command")
+    def remote_command(body: CommandIn) -> dict:
+        cmd = {k: v for k, v in body.model_dump().items() if k != "token"}
+        if cmd["type"] != "start":
+            cmd = {"type": cmd["type"]}
+        try:
+            hub.push(body.token, cmd)
+        except PermissionError:
+            raise HTTPException(403, "Este celular não controla mais o Cantaê!")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"ok": True}
+
+    @app.get("/api/remote/commands")
+    def remote_commands(request: Request) -> list[dict]:
+        _local_only(request)
+        return hub.take()
+
+    @app.post("/api/remote/status")
+    def remote_set_status(request: Request, status: dict) -> dict:
+        _local_only(request)
+        hub.set_status(status)
+        return {"ok": True}
+
+    @app.get("/api/remote/status")
+    def remote_status(request: Request, token: str = "") -> dict:
+        if not is_local(request.client.host if request.client else None) and not hub.valid(token):
+            raise HTTPException(403, "Este celular não controla mais o Cantaê!")
+        return hub.status()
+
+    @app.middleware("http")
+    async def phone_guard(request: Request, call_next):
+        # Aparelhos da rede só enxergam a página do celular e o que ela usa.
+        if not is_local(request.client.host if request.client else None):
+            path = request.url.path
+            if path in ("/", "/index.html"):
+                return RedirectResponse("/remote.html")
+            if not phone_may_access(path):
+                return JSONResponse({"detail": "Só no computador do Cantaê!"}, status_code=403)
+        return await call_next(request)
 
     @app.middleware("http")
     async def revalidate_web_files(request: Request, call_next):

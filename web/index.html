@@ -58,7 +58,22 @@
     <section class="panel">
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0">Escolha a música</h2>
-        <input id="search" type="search" placeholder="🔎 Buscar música ou artista" style="min-width:260px">
+        <div class="row">
+          <input id="search" type="search" placeholder="🔎 Buscar música ou artista" style="min-width:260px">
+          <button class="secondary" id="btn-remote" title="Controlar pelo celular">📱 Celular</button>
+        </div>
+      </div>
+      <div class="remote-box hidden" id="remote-box">
+        <div id="remote-qr"></div>
+        <div>
+          <h3 style="margin-top:0">Controle pelo celular</h3>
+          <p class="muted" id="remote-text"></p>
+          <p><code id="remote-url"></code></p>
+          <div class="row">
+            <button class="secondary" id="btn-remote-switch">🔄 Trocar celular</button>
+            <button class="secondary" id="btn-remote-close">Fechar</button>
+          </div>
+        </div>
       </div>
       <div class="row" style="margin-top:16px">
         <label for="singer">Quem vai cantar?</label>

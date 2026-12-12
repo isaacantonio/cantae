@@ -274,3 +274,17 @@ a.btn.secondary { background: var(--btn2-bg); color: var(--btn2-fg); }
 .podium .p3 { background: #8a6a2f; min-height: 140px; }
 .podium .empty { opacity: 0.35; }
 table.list td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* ---------- Celular ---------- */
+.remote-box { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 16px; border: 1.5px dashed var(--line); border-radius: var(--radius-sm); }
+.remote-box svg { display: block; width: 200px; height: 200px; border-radius: 12px; }
+.unlock-bar { background: var(--verde); }
+body.remote main { padding: 14px; }
+body.remote .big { font-size: 30px; }
+.status-card { text-align: center; }
+.status-card .score-now { font-size: 34px; font-weight: 800; color: var(--coral); }
+.remote-songs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 46vh; overflow-y: auto; }
+.remote-song { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--panel); color: var(--text); border: 2px solid var(--line); border-radius: 14px; padding: 8px; font-weight: 400; }
+.remote-song:hover:not(:disabled) { background: var(--panel); }
+.remote-song.selected { border-color: var(--coral); }
+.remote-song img, .remote-song .cover { width: 64px; height: 40px; object-fit: cover; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--cover-1-bg); color: var(--cover-1-fg); flex: none; }
+.remote-rank { margin: 0; padding-left: 22px; line-height: 1.9; }

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Controle — Cantaê!</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="remote">
+  <header class="top">
+    <div class="brand-wrap"><div class="brand">Canta<span>ê!</span></div><span class="tagline">Controle</span></div>
+  </header>
+  <main>
+    <section class="panel hidden" id="lost">
+      <h2>Este celular não controla mais o Cantaê!</h2>
+      <p class="muted">Outro celular foi conectado. Para voltar a controlar, escaneie de novo o QR code no computador.</p>
+    </section>
+
+    <div id="app">
+      <section class="panel status-card" id="status">Conectando…</section>
+
+      <!-- Durante a música -->
+      <section class="panel hidden" id="playing">
+        <div class="row" style="justify-content:center">
+          <button class="big-cta" id="btn-pause">⏸ Pausar</button>
+          <button class="big-cta secondary" id="btn-end">⏹ Encerrar música</button>
+        </div>
+      </section>
+
+      <!-- Resultado -->
+      <section class="panel hidden" id="after">
+        <button class="big-cta" id="btn-next">Escolher a próxima música</button>
+      </section>
+
+      <!-- Escolher música -->
+      <section class="panel hidden" id="choose">
+        <h2>Quem vai cantar?</h2>
+        <input id="singer" list="players" placeholder="Nome" maxlength="40" autocomplete="off" style="width:100%">
+        <datalist id="players"></datalist>
+        <div class="mode-switch" style="margin-top:12px">
+          <label><input type="radio" name="mode" value="score" checked> 🏆 Valendo</label>
+          <label><input type="radio" name="mode" value="practice"> 🎧 Treino</label>
+        </div>
+        <h2 style="margin-top:20px">Música</h2>
+        <input id="search" type="search" placeholder="🔎 Buscar" style="width:100%">
+        <div class="remote-songs" id="songs"></div>
+        <button class="big-cta" id="btn-sing" disabled style="margin-top:14px">Cantar!</button>
+        <p class="muted" id="msg"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Ranking</h2>
+        <ol class="remote-rank" id="rank"></ol>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/js/remote.js"></script>
+</body>
+</html>
