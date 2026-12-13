@@ -17,7 +17,7 @@
 - **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro, Lá-lá-lá…).
 - **Modo treino**: canta sem valer ranking, com a voz original de guia (liga/desliga e volume).
 - **Linha de afinação no palco**: mostra a melodia e onde a sua voz está (tecla `L`).
-- **Ajuste fácil da letra**: deslocar a letra toda, ajustar cada linha em décimos de segundo ou marcar no ritmo com a barra de espaço; refazer o alinhamento ou apagar a música.
+- **Letra no tempo certo**: na preparação, o início de cada linha é conferido com o momento em que a voz original começa. Na página Músicas dá para deslocar a letra toda, ajustar cada linha em décimos de segundo, marcar no ritmo com a barra de espaço, usar **✨ Acertar pela voz**, refazer o alinhamento ou apagar a música.
 - **Celular como controle**: escolha quem canta e a música pelo celular via QR code; dá para trocar o celular que controla a qualquer momento.
 - **Tema claro e escuro.**
 - **Dois modos de microfone**: microfone ligado só na caixa de som (o computador ouve o ambiente, com cancelamento de eco) ou microfone ligado no computador.
@@ -91,6 +91,20 @@ uv run python -m cantae
 ```
 
 Para controlar pelo celular, use **`Iniciar Cantae (com celular).bat`** e clique em **📱 Celular** na página Jogar. Aponte a câmera do celular para o QR code (o celular precisa estar no mesmo Wi-Fi; na primeira vez, o Windows pergunta sobre o Firewall: permita em **Redes privadas**). O celular só escolhe cantor e música, pausa, encerra e vê o ranking; preparar e apagar músicas continua sendo feito no computador. **🔄 Trocar celular** gera um QR novo e o celular anterior perde o controle.
+
+### Antes da primeira festa
+
+Faça o roteiro de [docs/validacao-microfone.md](docs/validacao-microfone.md) com o microfone e a caixa que serão usados: ele confere ruído, atraso e qual modo de microfone funciona melhor.
+
+### Dicas de uso
+
+- **Uma música por link**: áudios com mais de 15 minutos (shows, coletâneas) são recusados.
+- **Fila de preparação**: músicas que você não quer mais podem ser descartadas na página Músicas; letras não revisadas em 30 dias são descartadas sozinhas.
+- **Preparar enquanto alguém canta**: pode, a preparação espera a música acabar para não atrapalhar a verificação de palavras.
+
+### Onde ficam os dados
+
+Tudo fica na pasta `data/` do projeto: `library/` (músicas preparadas), `results.jsonl` (rodadas), `players.json` (jogadores) e `archive/` (rankings limpos, recuperáveis). Para fazer backup ou levar para outro computador, copie a pasta `data/` inteira com o Cantaê! fechado.
 
 Se o servidor parar durante o uso, a página mostra um aviso vermelho; o placar que não pôde ser salvo fica guardado no navegador e é enviado na próxima rodada.
 
