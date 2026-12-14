@@ -62,7 +62,7 @@ Dê dois cliques em **`Instalar Cantae.bat`**. Ele instala o [uv](https://docs.a
 Pré-requisitos: [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) no `PATH` e Google Chrome.
 
 ```powershell
-git clone <url-do-repositorio> cantae
+git clone https://github.com/isaacantonio/cantae.git
 cd cantae
 
 # Núcleo (servidor e testes)
