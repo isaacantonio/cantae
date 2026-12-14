@@ -168,4 +168,4 @@ Use apenas conteúdos que você tem direito de baixar e reproduzir. O Cantaê! �
 
 ## 📄 Licença
 
-MIT.
+[MIT](LICENSE).
