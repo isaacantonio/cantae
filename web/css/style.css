@@ -235,6 +235,8 @@ button.danger:hover:not(:disabled) { background: var(--coral); color: #fff; }
 .timing-row .txt { margin-left: 8px; }
 .timing-row.edited .t { color: var(--coral); font-weight: 700; }
 .timing-row.current { background: rgba(232, 185, 79, 0.18); }
+.timing-row .mini.short-end { background: var(--coral); color: #fff; }
+.short-cut { padding: 4px 10px; font-size: 13px; font-weight: 700; color: var(--coral); border-bottom: 2px dashed var(--coral); }
 .timing-row.tap-next { outline: 2px solid var(--coral); outline-offset: -2px; }
 
 /* ---------- Biblioteca: modo e jogador ---------- */
@@ -242,6 +244,7 @@ button.danger:hover:not(:disabled) { background: var(--coral); color: #fff; }
 .mode-switch label { padding: 6px 14px; border-radius: 999px; cursor: pointer; font-weight: 600; }
 .mode-switch input { display: none; }
 .mode-switch label:has(input:checked) { background: var(--btn2-bg); color: var(--btn2-fg); }
+.mode-switch label:has(input:disabled) { opacity: 0.4; cursor: not-allowed; }
 a.btn { display: inline-block; text-decoration: none; }
 a.btn.secondary { background: var(--btn2-bg); color: var(--btn2-fg); }
 

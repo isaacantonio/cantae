@@ -44,6 +44,7 @@ class Song(_Model):
     language: str
     duration_s: float
     sync_offset_ms: int = 0
+    short_end_line: int | None = None  # versão curta escolhida à mão (None = automática)
     source: str
     lines: list[Line]
     melody: Melody
@@ -81,7 +82,10 @@ def list_songs(library_dir: Path) -> list[dict]:
     for d in sorted(library_dir.iterdir()):
         if not (d / SONG_FILE).is_file():
             continue
+        from cantae.short import short_version
+
         s = load_song(library_dir, d.name)
+        short = short_version(s.lines, s.short_end_line)
         songs.append(
             {
                 "id": s.id,
@@ -89,6 +93,7 @@ def list_songs(library_dir: Path) -> list[dict]:
                 "artist": s.artist,
                 "durationS": s.duration_s,
                 "hasCover": (d / COVER_FILE).is_file(),
+                "shortS": short["endS"] if short else None,
             }
         )
     return songs

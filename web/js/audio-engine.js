@@ -150,24 +150,33 @@ export class AudioEngine {
   }
 
   /** Toca o buffer a partir de agora (+ pequena folga). Retorna o tempo de início no AudioContext. */
-  async play(buffer, { offset = 0, guide = null, guideVolume = 0 } = {}) {
+  async play(buffer, { offset = 0, guide = null, guideVolume = 0, endAt = null, fadeS = 2 } = {}) {
     this.stop();
     this.songStart = null;
     await this.ctx.resume();
+    const startAt = this.ctx.currentTime + 0.1;
+    // Tudo passa por um volume geral, para a versão curta terminar sumindo aos poucos.
+    this.master = this.ctx.createGain();
+    this.master.connect(this.ctx.destination);
+    const duration = endAt ? Math.max(0.1, Math.min(endAt, buffer.duration) - offset) : undefined;
+    if (duration !== undefined) {
+      const end = startAt + duration;
+      this.master.gain.setValueAtTime(1, Math.max(startAt, end - fadeS));
+      this.master.gain.linearRampToValueAtTime(0, end);
+    }
     this.player = this.ctx.createBufferSource();
     this.player.buffer = buffer;
-    this.player.connect(this.ctx.destination);
-    const startAt = this.ctx.currentTime + 0.1;
+    this.player.connect(this.master);
     if (guide) {
       // Voz original (modo treino): mesmo arquivo de origem, começa no mesmo instante.
       this.guidePlayer = this.ctx.createBufferSource();
       this.guidePlayer.buffer = guide;
       this.guideGain = this.ctx.createGain();
       this.guideGain.gain.value = guideVolume;
-      this.guidePlayer.connect(this.guideGain).connect(this.ctx.destination);
-      this.guidePlayer.start(startAt, offset);
+      this.guidePlayer.connect(this.guideGain).connect(this.master);
+      this.guidePlayer.start(startAt, offset, duration);
     }
-    this.player.start(startAt, offset);
+    this.player.start(startAt, offset, duration);
     this.songStart = startAt - offset;
     return new Promise((resolve) => {
       this.player.onended = () => resolve();
@@ -190,9 +199,11 @@ export class AudioEngine {
         /* já parado */
       }
     }
+    this.master?.disconnect();
     this.player = null;
     this.guidePlayer = null;
     this.guideGain = null;
+    this.master = null;
   }
 
   /** Volume da voz guia (0 a 1) durante a música. */

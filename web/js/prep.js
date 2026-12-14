@@ -146,8 +146,9 @@ function renderTimingList() {
         <button class="secondary mini" data-act="minus" title="Adiantar 0,1 s">−</button>
         <button class="secondary mini" data-act="plus" title="Atrasar 0,1 s">+</button>
         <button class="secondary mini" data-act="play" title="Ouvir a partir desta linha">▶</button>
+        <button class="secondary mini${song.short?.endLine === i ? " short-end" : ""}" data-act="short" title="A versão curta termina nesta linha">✂</button>
         <span class="txt">${esc(l.text)}</span>
-      </div>`,
+      </div>${song.short?.endLine === i ? `<div class="short-cut">✂ A versão curta termina aqui (${Math.round(song.short.singingS)} s de canto)</div>` : ""}`,
     )
     .join("");
   const dirty = changed(starts, savedStarts);
@@ -233,6 +234,17 @@ $("timing-list").addEventListener("click", (e) => {
   if (act === "plus") starts = nudge(starts, i, 0.1);
   if (act === "play") {
     playFrom(starts[i] + syncS() + outputDelayS() - 2);
+    return;
+  }
+  if (act === "short") {
+    api
+      .setShortEnd(song.id, song.short?.endLine === i ? null : i) // clicar de novo volta para a escolha automática
+      .then((r) => {
+        song.short = r.short;
+        renderTimingList();
+        $("timing-status").textContent = r.short ? "Versão curta atualizada." : "Esta música fica sem versão curta (já é curta).";
+      })
+      .catch((err) => ($("timing-status").textContent = err.message));
     return;
   }
   renderTimingList();

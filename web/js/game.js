@@ -127,6 +127,7 @@ async function openLibrary() {
   $("empty-library").style.display = allSongs.length ? "none" : "block";
   selectedSong = null;
   renderGrid();
+  updateLengthSwitch();
   updateStartButton();
   $("singer").focus();
   try {
@@ -162,10 +163,29 @@ $("song-grid").addEventListener("click", (e) => {
   if (!card) return;
   document.querySelectorAll(".song-card").forEach((c) => c.classList.toggle("selected", c === card));
   selectedSong = card.dataset.id;
+  updateLengthSwitch();
   updateStartButton();
 });
 
 const isPractice = () => document.querySelector('input[name="mode"]:checked').value === "practice";
+const isShort = () => document.querySelector('input[name="length"]:checked').value === "short";
+
+/** A versão curta só existe para músicas longas: desliga a opção quando não há. */
+function updateLengthSwitch() {
+  const song = allSongs.find((s) => s.id === selectedSong);
+  const shortInput = document.querySelector('input[name="length"][value="short"]');
+  shortInput.disabled = !!song && !song.shortS;
+  if (shortInput.disabled && shortInput.checked) document.querySelector('input[name="length"][value="full"]').checked = true;
+  shortInput.parentElement.title = shortInput.disabled
+    ? "Esta música já é curta."
+    : song
+      ? `Termina em ${fmtTime(song.shortS)} (completa: ${fmtTime(song.durationS)}).`
+      : "";
+}
+
+function fmtTime(s) {
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
 
 function updateStartButton() {
   const singer = $("singer").value.trim();
@@ -175,7 +195,9 @@ function updateStartButton() {
   const missing = [!singer && "escreva o nome", !song && "escolha uma música"].filter(Boolean);
   $("play-summary").innerHTML = missing.length
     ? `<span class="muted">Para começar, ${missing.join(" e ")}.</span>`
-    : `🎤 <b>${esc(singer)}</b> vai ${isPractice() ? "treinar" : "cantar"} <b>${esc(song.title)}</b>`;
+    : `🎤 <b>${esc(singer)}</b> vai ${isPractice() ? "treinar" : "cantar"} <b>${esc(song.title)}</b>${
+        isShort() && song.shortS ? ` <span class="muted">(versão curta, até ${fmtTime(song.shortS)})</span>` : ""
+      }`;
 }
 
 function updatePlayerHint() {
@@ -199,10 +221,15 @@ document.querySelectorAll('input[name="mode"]').forEach((r) =>
     updatePlayerHint();
   }),
 );
+document.querySelectorAll('input[name="length"]').forEach((r) => r.addEventListener("change", updateStartButton));
 $("guide").addEventListener("input", (e) => ($("guide-val").textContent = `${e.target.value}%`));
 
 $("btn-start").onclick = () =>
-  startRound(selectedSong, $("singer").value.trim(), { practice: isPractice(), guideVolume: Number($("guide").value) / 100 }).catch(
+  startRound(selectedSong, $("singer").value.trim(), {
+    practice: isPractice(),
+    short: isShort(),
+    guideVolume: Number($("guide").value) / 100,
+  }).catch(
     (err) => {
       round = null;
       alert(err.message);
@@ -214,9 +241,12 @@ $("btn-start").onclick = () =>
 let showPitchLine = localStorage.getItem("cantae.pitchLine") !== "off";
 let lastBuffer = null;
 
-async function startRound(songId, singer, { practice = false, guideVolume = 0.35 } = {}) {
+async function startRound(songId, singer, { practice = false, short = false, guideVolume = 0.35 } = {}) {
   if (!engine.stream) await applyMic();
-  const song = await api.song(songId);
+  const full = await api.song(songId);
+  // Versão curta: só as linhas até o fim do refrão escolhido contam, e os pontos são proporcionais.
+  const cut = short && full.short ? full.short : null;
+  const song = cut ? { ...full, lines: full.lines.slice(0, cut.endLine + 1) } : full;
   // A próxima pessoa costuma cantar a mesma música: reaproveita o áudio já decodificado.
   if (lastBuffer?.id !== songId) lastBuffer = { id: songId, buffer: await engine.loadBuffer(instrumentalUrl(songId)) };
   const buffer = lastBuffer.buffer;
@@ -228,13 +258,16 @@ async function startRound(songId, singer, { practice = false, guideVolume = 0.35
     buffer,
     practice,
     guideVolume,
+    short: !!cut,
+    factor: cut ? cut.factor : 1,
+    endS: cut ? cut.endS : null,
     scorer: new LiveScorer(song, cfg),
     renderer: new LyricsRenderer($("line-current"), $("line-next")),
     pitchLine: new PitchLine($("pitch-line"), song.melody),
     latencyS,
     displayDelayS: latencyS / 2 + (song.syncOffsetMs || 0) / 1000,
     sent: new Set(),
-    sessionId: (await api.verifyStart(songId, session.scenario || "A")).sessionId,
+    sessionId: (await api.verifyStart(songId, session.scenario || "A", cut ? song.lines.length : null)).sessionId,
     enteredCount: 0,
     paused: false,
     ended: false,
@@ -262,7 +295,7 @@ async function startRound(songId, singer, { practice = false, guideVolume = 0.35
   $("countdown").classList.add("hidden");
 
   engine.enableMonitor((session.scenario || "A") === "B");
-  engine.play(buffer, { guide, guideVolume }).then(() => endRound());
+  engine.play(buffer, { guide, guideVolume, endAt: round.endS }).then(() => endRound());
   round.offFrame = engine.onFrame(onFrame);
   tick();
 }
@@ -306,7 +339,7 @@ function tick() {
   if (showPitchLine) round.pitchLine.draw(t - round.latencyS);
 
   const snap = round.scorer.snapshot();
-  $("score").textContent = Math.round(snap.total);
+  $("score").textContent = Math.round(snap.total * round.factor);
   const entered = round.scorer.lines.filter((l) => l.entered).length;
   if (entered > round.enteredCount) {
     round.enteredCount = entered;
@@ -319,7 +352,7 @@ function tick() {
   $("next-entry").classList.toggle("hidden", gap === null);
   if (gap !== null) $("next-entry").textContent = `Prepare-se… ${Math.ceil(gap)}`;
 
-  $("progress").style.width = `${Math.min(100, (t / round.buffer.duration) * 100)}%`;
+  $("progress").style.width = `${Math.min(100, (t / (round.endS || round.buffer.duration)) * 100)}%`;
   sendFinishedLines();
   round.raf = requestAnimationFrame(tick);
 }
@@ -359,25 +392,32 @@ async function endRound({ abort = false } = {}) {
   }
   const r = round;
   round = null;
-  const total = Math.round(live.total) + words.bonus;
+  // Medalhas e comentário olham a qualidade do canto; os pontos são proporcionais ao trecho cantado.
+  const quality = { timing: live.timing, pitch: live.pitch, ratio: words.ratio, total: live.total + words.bonus, verified };
+  const f = r.factor;
+  const pts = { timing: Math.round(live.timing * f), pitch: Math.round(live.pitch * f), bonus: Math.round(words.bonus * f) };
+  const total = pts.timing + pts.pitch + pts.bonus;
   lastResult = { singer: r.singer, title: r.song.title, total, practice: r.practice };
-  const scores = { timing: live.timing, pitch: live.pitch, ratio: words.ratio, total, verified };
 
-  $("result-singer").textContent = `${r.singer} · ${r.song.title}${r.practice ? " · treino" : ""}`;
-  $("result-cheer").textContent = cheerFor(total, cfg);
-  $("result-live").textContent = Math.round(live.total);
-  $("result-timing").textContent = Math.round(live.timing);
-  $("result-pitch").textContent = Math.round(live.pitch);
-  $("result-bonus").textContent = `+${words.bonus}`;
+  $("result-singer").textContent = `${r.singer} · ${r.song.title}${r.short ? " · versão curta" : ""}${r.practice ? " · treino" : ""}`;
+  $("result-cheer").textContent = cheerFor(quality.total, cfg);
+  $("result-live").textContent = pts.timing + pts.pitch;
+  $("result-timing").textContent = pts.timing;
+  $("result-pitch").textContent = pts.pitch;
+  $("result-bonus").textContent = `+${pts.bonus}`;
   $("result-ratio").textContent = `${Math.round(words.ratio * 100)}%`;
-  $("result-medals").innerHTML = medalsFor(scores, cfg)
+  $("result-medals").innerHTML = medalsFor(quality, cfg)
     .map((m) => `<div class="medal"><div class="icon">${m.icon}</div><b>${esc(m.title)}</b><span class="muted">${esc(m.text)}</span></div>`)
     .join("");
-  $("result-rank").textContent = r.practice ? "Treino: esta nota não entra no ranking." : "";
+  $("result-rank").textContent = r.practice
+    ? "Treino: esta nota não entra no ranking."
+    : r.short
+      ? `Versão curta: vale até ${Math.round(maxScore(cfg) * f)} pts (${Math.round(f * 100)}% da música).`
+      : "";
   $("result-total").textContent = "0";
   $("verifying").classList.add("hidden");
   $("result").classList.remove("hidden");
-  if (total / maxScore(cfg) >= 0.65) confetti($("confetti"));
+  if (quality.total / maxScore(cfg) >= 0.65) confetti($("confetti"));
   countUp($("result-total"), total);
 
   if (r.practice) return;
@@ -387,12 +427,13 @@ async function endRound({ abort = false } = {}) {
     title: r.song.title,
     artist: r.song.artist,
     scenario: session.scenario,
-    timing: Math.round(live.timing),
-    pitch: Math.round(live.pitch),
-    liveScore: Math.round(live.total),
+    timing: pts.timing,
+    pitch: pts.pitch,
+    liveScore: pts.timing + pts.pitch,
     wordsRatio: words.ratio,
-    wordsBonus: words.bonus,
+    wordsBonus: pts.bonus,
     total,
+    short: r.short,
   });
   $("result-rank").textContent = saved?.player
     ? `${saved.player.name}: ${saved.player.position}º lugar no ranking, com ${saved.player.total} pts no total.`
@@ -483,9 +524,15 @@ async function runRemoteCommand(cmd) {
     if (currentScreen !== "screen-library") await openLibrary();
     $("singer").value = cmd.singer;
     document.querySelector(`input[name="mode"][value="${cmd.practice ? "practice" : "score"}"]`).click();
+    document.querySelector(`input[name="length"][value="${cmd.short ? "short" : "full"}"]`).checked = true;
     selectedSong = cmd.songId;
     renderGrid();
-    await startRound(cmd.songId, cmd.singer, { practice: !!cmd.practice, guideVolume: Number($("guide").value) / 100 }).catch((err) => {
+    updateLengthSwitch();
+    await startRound(cmd.songId, cmd.singer, {
+      practice: !!cmd.practice,
+      short: !!cmd.short,
+      guideVolume: Number($("guide").value) / 100,
+    }).catch((err) => {
       round = null;
       openLibrary().catch(() => {});
       console.warn(err);

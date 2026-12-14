@@ -15,6 +15,7 @@
 - **Verificação de palavras ao final**: bônus de até 300 pts conforme a letra cantada.
 - **Ranking com biblioteca de jogadores**: quem volta a cantar soma pontos no ranking geral (vale a melhor nota de cada música). O ranking pode ser zerado a qualquer momento; o histórico anterior fica arquivado.
 - **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro, Lá-lá-lá…).
+- **Versão curta**: na hora de cantar, escolha Completa ou Curta. A curta começa normalmente e termina no fim do refrão que deixa cerca de 2 minutos de canto, com a música sumindo aos poucos. O refrão é achado pela própria letra (o trecho que mais se repete), e dá para mudar o ponto final com ✂ na página Músicas.
 - **Modo treino**: canta sem valer ranking, com a voz original de guia (liga/desliga e volume).
 - **Linha de afinação no palco**: mostra a melodia e onde a sua voz está (tecla `L`).
 - **Letra no tempo certo**: na preparação, o início de cada linha é conferido com o momento em que a voz original começa. Na página Músicas dá para deslocar a letra toda, ajustar cada linha em décimos de segundo, marcar no ritmo com a barra de espaço, usar **✨ Acertar pela voz**, refazer o alinhamento ou apagar a música.
@@ -131,6 +132,8 @@ Abra no Chrome:
 | Tempo | 0–700 | Ao vivo |
 | Afinação | 0–300 | Ao vivo |
 | Palavras (bônus) | 0–300 | Ao final da música |
+
+Na **versão curta**, os pontos são proporcionais ao trecho cantado: se ela tem 75% do canto da música, vale no máximo 75% dos pontos. As medalhas e o comentário do resultado olham só a qualidade do canto.
 
 Os parâmetros ficam em [`config/scoring.json`](config/scoring.json). Para testar uma mudança, a ferramenta de calibração simula cantores (perfeito, atrasado, desafinado, metade da música, silêncio…) usando a voz original de uma música preparada:
 

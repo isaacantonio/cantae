@@ -67,7 +67,8 @@ document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListene
 
 $("btn-sing").onclick = async () => {
   const practice = document.querySelector('input[name="mode"]:checked').value === "practice";
-  if (await command({ type: "start", singer: $("singer").value.trim(), songId: selected, practice })) {
+  const short = document.querySelector('input[name="length"]:checked').value === "short";
+  if (await command({ type: "start", singer: $("singer").value.trim(), songId: selected, practice, short })) {
     $("msg").textContent = "Enviado! Olhe para a tela. 🎤";
   }
 };

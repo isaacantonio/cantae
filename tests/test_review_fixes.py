@@ -172,3 +172,46 @@ def test_discard_api(settings):
     job = q.submit("https://youtu.be/x")
     assert c.delete(f"/api/prep/jobs/{job.id}").status_code == 200
     assert c.delete(f"/api/prep/jobs/{job.id}").status_code == 404
+
+# ---------- versão curta (API) ----------
+def _chorus_song(settings):
+    def L(i, text):
+        return Line(start=20 + i * 9, end=28 + i * 9, text=text, words=[Word(text=w, start=20 + i * 9, end=28 + i * 9) for w in text.split()])
+
+    verso, refrao = ["a b", "c d", "e f"], ["x y", "z w", "fim do refrao"]
+    texts = verso + refrao + ["g h", "i j", "k l"] + refrao + refrao + ["m n", "o p"]
+    s = Song(id="r1", title="R", language="pt", duration_s=200, source="x",
+             lines=[L(i, t) for i, t in enumerate(texts)], melody=Melody(hop_s=0.01, hz=[]))
+    save_song(s, settings.library_dir)
+    return s
+
+
+def test_song_api_reports_short_version_and_accepts_manual_end(settings):
+    s = _chorus_song(settings)
+    c, _ = client(settings)
+    short = c.get("/api/songs/r1").json()["short"]
+    assert s.lines[short["endLine"]].text == "fim do refrao"
+    assert c.get("/api/songs").json()[0]["shortS"] == short["endS"]
+
+    r = c.put("/api/songs/r1/short", json={"endLine": 5}).json()
+    assert r["short"]["endLine"] == 5
+    assert c.get("/api/songs/r1").json()["short"]["endLine"] == 5
+    assert c.put("/api/songs/r1/short", json={"endLine": 99}).status_code == 400
+    c.put("/api/songs/r1/short", json={"endLine": None})
+    assert c.get("/api/songs/r1").json()["short"]["endLine"] == short["endLine"]
+
+
+def test_verify_counts_only_sung_lines_in_short_version(settings):
+    _chorus_song(settings)
+
+    class Spy:
+        def start(self, song, scenario):
+            self.n = len(song.lines)
+            return "sid"
+
+    spy = Spy()
+    c, _ = client(settings, verifier=spy)
+    c.post("/api/verify", json={"songId": "r1", "scenario": "A", "lineCount": 6})
+    assert spy.n == 6
+    c.post("/api/verify", json={"songId": "r1", "scenario": "A"})
+    assert spy.n == 17

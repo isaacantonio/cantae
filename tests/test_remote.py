@@ -29,7 +29,7 @@ def test_phone_sends_command_and_notebook_receives(settings):
     cmd = {"token": token, "type": "start", "singer": "Ana", "songId": "x", "practice": False}
     assert phone.post("/api/remote/command", json=cmd).status_code == 200
     got = local.get("/api/remote/commands").json()
-    assert got == [{"type": "start", "singer": "Ana", "songId": "x", "practice": False}]
+    assert got == [{"type": "start", "singer": "Ana", "songId": "x", "practice": False, "short": False}]
     assert local.get("/api/remote/commands").json() == []
 
 

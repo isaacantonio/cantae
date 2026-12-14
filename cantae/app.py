@@ -21,6 +21,7 @@ from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_re
 from cantae.remote import PORT as REMOTE_PORT
 from cantae.remote import RemoteHub, is_local, lan_ip, phone_may_access, qr_svg
 from cantae.results import append_result
+from cantae.short import short_version
 from cantae.settings import Settings, get_settings
 
 
@@ -48,9 +49,14 @@ def refine_lines(lines, vocals, melody):
     return refine_from_files(lines, vocals, melody)
 
 
+class ShortIn(BaseModel):
+    endLine: int | None = None
+
+
 class VerifyIn(BaseModel):
     songId: str
     scenario: str
+    lineCount: int | None = None  # versão curta: só as primeiras linhas contam
 
 
 def _real_jobs(settings: Settings) -> JobQueue:
@@ -93,6 +99,7 @@ class CommandIn(BaseModel):
     singer: str | None = None
     songId: str | None = None
     practice: bool = False
+    short: bool = False
 
 
 def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: bool | None = None) -> FastAPI:
@@ -129,7 +136,18 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
 
     @app.get("/api/songs/{song_id}")
     def song(song_id: str) -> dict:
-        return _song_or_404(song_id).model_dump(by_alias=True)
+        s = _song_or_404(song_id)
+        return {**s.model_dump(by_alias=True), "short": short_version(s.lines, s.short_end_line)}
+
+    @app.put("/api/songs/{song_id}/short")
+    def set_short(song_id: str, body: ShortIn) -> dict:
+        """Escolhe à mão a última linha da versão curta (null volta para a escolha automática)."""
+        s = _song_or_404(song_id)
+        if body.endLine is not None and not (0 <= body.endLine < len(s.lines)):
+            raise HTTPException(400, "Linha inválida.")
+        s.short_end_line = body.endLine
+        save_song(s, settings.library_dir)
+        return {"short": short_version(s.lines, s.short_end_line)}
 
     @app.patch("/api/songs/{song_id}")
     def patch_song(song_id: str, body: SyncIn) -> dict:
@@ -226,6 +244,8 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
     @app.post("/api/verify")
     def verify_start(body: VerifyIn) -> dict:
         s = _song_or_404(body.songId)
+        if body.lineCount is not None and 0 < body.lineCount < len(s.lines):
+            s = s.model_copy(update={"lines": s.lines[: body.lineCount]})
         return {"sessionId": verifier.start(s, "A" if body.scenario == "A" else "B")}
 
     @app.post("/api/verify/{sid}/lines/{index}")
