@@ -141,6 +141,12 @@ Os parâmetros ficam em [`config/scoring.json`](config/scoring.json). Para testa
 node tools/calibrate.mjs <id-da-musica> [config.json]
 ```
 
+O ícone dos atalhos (`web/cantae.ico`) é gerado a partir do mesmo desenho de `web/favicon.svg`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\make-icon.ps1
+```
+
 ## 🧪 Desenvolvimento
 
 ```powershell
