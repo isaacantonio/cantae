@@ -114,7 +114,7 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
     players = PlayerBook(settings.players_file)
-    hub = RemoteHub()
+    hub = RemoteHub(settings.data_dir / "remote-token.txt")
 
     def _local_only(request: Request) -> None:
         if not is_local(request.client.host if request.client else None):
@@ -291,14 +291,19 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
         _local_only(request)
         if not lan:
             return {"lan": False}
-        token = hub.pair()
+        return _pairing(hub.pair())
+
+    def _pairing(token: str) -> dict:
         url = f"http://{lan_ip()}:{REMOTE_PORT}/remote.html#t={token}"
         return {"lan": True, "token": token, "url": url, "qrSvg": qr_svg(url)}
 
     @app.get("/api/remote/info")
     def remote_info(request: Request) -> dict:
+        """Estado do celular. Se já há um pareado, devolve o mesmo QR (abrir a caixa de novo não troca o celular)."""
         _local_only(request)
-        return {"lan": lan, "paired": bool(hub.token)}
+        if lan and hub.token:
+            return {**_pairing(hub.token), "paired": True}
+        return {"lan": lan, "paired": False}
 
     @app.post("/api/remote/command")
     def remote_command(body: CommandIn) -> dict:

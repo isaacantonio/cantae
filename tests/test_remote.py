@@ -78,3 +78,23 @@ def test_phone_root_redirects_to_remote(settings):
 def test_pair_without_lan_explains(settings):
     r = TestClient(make_app(settings, lan=False)).post("/api/remote/pair").json()
     assert r["lan"] is False
+
+
+def test_reopening_qr_keeps_the_same_phone(settings):
+    app = make_app(settings)
+    local, phone = TestClient(app), TestClient(app, client=PHONE)
+    token = local.post("/api/remote/pair").json()["token"]
+    info = local.get("/api/remote/info").json()
+    assert info["paired"] and info["token"] == token and info["qrSvg"].startswith("<svg")
+    assert phone.get(f"/api/remote/status?token={token}").status_code == 200
+
+
+def test_phone_keeps_control_after_restart(settings):
+    token = TestClient(make_app(settings)).post("/api/remote/pair").json()["token"]
+    phone = TestClient(make_app(settings), client=PHONE)  # Cantaê! reiniciado
+    assert phone.get(f"/api/remote/status?token={token}").status_code == 200
+
+
+def test_info_without_phone_paired(settings):
+    info = TestClient(make_app(settings)).get("/api/remote/info").json()
+    assert info == {"lan": True, "paired": False}

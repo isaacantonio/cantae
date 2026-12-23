@@ -489,11 +489,9 @@ async function showRemote(newPhone = false) {
     return;
   }
   $("btn-remote-switch").classList.remove("hidden");
-  if (!info.paired || newPhone || !$("remote-qr").innerHTML) {
-    const p = await remotePost("/api/remote/pair");
-    $("remote-qr").innerHTML = p.qrSvg;
-    $("remote-url").textContent = p.url;
-  }
+  const p = !info.paired || newPhone ? await remotePost("/api/remote/pair") : info;
+  $("remote-qr").innerHTML = p.qrSvg;
+  $("remote-url").textContent = p.url;
   $("remote-text").textContent =
     "Aponte a câmera do celular para o QR code (mesmo Wi-Fi). Para passar o controle para outro celular, clique em Trocar celular: o anterior deixa de funcionar.";
 }

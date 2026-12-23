@@ -7,13 +7,13 @@ const norm = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-// O token vem no link do QR code (#t=...) e fica guardado na aba.
+// O token vem no link do QR code (#t=...) e fica guardado no celular (vale mesmo fechando a aba).
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
 if (fromHash) {
-  sessionStorage.setItem("cantae.remoteToken", fromHash);
+  localStorage.setItem("cantae.remoteToken", fromHash);
   history.replaceState(null, "", location.pathname);
 }
-const token = sessionStorage.getItem("cantae.remoteToken") || "";
+const token = localStorage.getItem("cantae.remoteToken") || "";
 
 let songs = [];
 let selected = null;
@@ -21,6 +21,11 @@ let lost = false;
 
 function setLost() {
   lost = true;
+  // Sem token: a página foi aberta pelo endereço digitado, não pelo QR code.
+  $("lost-title").textContent = token ? "Este celular não controla mais o Cantaê!" : "Escaneie o QR code para controlar";
+  $("lost-text").textContent = token
+    ? "Alguém clicou em Trocar celular no computador. Para voltar a controlar, escaneie de novo o QR code que aparece lá."
+    : "No computador, na tela Jogar, clique no botão do celular e aponte a câmera para o QR code. Digitar o endereço não basta: o QR code leva a chave que libera o controle.";
   $("lost").classList.remove("hidden");
   $("app").classList.add("hidden");
 }

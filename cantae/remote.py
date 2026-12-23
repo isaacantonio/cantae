@@ -7,6 +7,7 @@ import secrets
 import socket
 import threading
 from collections import deque
+from pathlib import Path
 
 PORT = 8765
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -57,9 +58,13 @@ def qr_svg(text: str) -> str:
 
 
 class RemoteHub:
-    def __init__(self):
+    def __init__(self, token_file: Path | None = None):
         self._lock = threading.Lock()
+        self._token_file = token_file
         self.token: str | None = None
+        if token_file and token_file.is_file():
+            # O celular já pareado continua valendo depois de reiniciar o Cantaê!
+            self.token = token_file.read_text(encoding="utf-8").strip() or None
         self._commands: deque[dict] = deque(maxlen=20)
         self._status: dict = {"screen": "library"}
 
@@ -68,6 +73,9 @@ class RemoteHub:
         with self._lock:
             self.token = secrets.token_urlsafe(12)
             self._commands.clear()
+            if self._token_file:
+                self._token_file.parent.mkdir(parents=True, exist_ok=True)
+                self._token_file.write_text(self.token, encoding="utf-8")
             return self.token
 
     def valid(self, token: str | None) -> bool:
