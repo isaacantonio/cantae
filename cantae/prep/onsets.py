@@ -5,6 +5,10 @@ depois de onde a voz realmente começa. Aqui procuramos, perto do início alinha
 o ponto em que a voz volta depois de um silêncio, por dois caminhos independentes:
 energia (pega consoantes) e afinação (pega vogais). Só mexemos quando os dois
 concordam, e só na primeira palavra: é ela que decide se a pessoa "entrou no tempo".
+
+Há também o caso das palavras "espremidas": o alinhador dá duração zero às primeiras
+palavras da linha, que então entra uns décimos depois da voz. Nesse caso voltamos até
+onde a voz forte começa e repartimos o espaço entre essas palavras.
 """
 
 from __future__ import annotations
@@ -20,18 +24,29 @@ QUIET_S = 0.15  # a voz precisa vir depois de pelo menos 0,15 s de silêncio
 AGREE_S = 0.12  # energia e afinação precisam concordar dentro disso
 MIN_SHIFT_S = 0.1  # diferenças menores que isso ficam como estão
 LEVEL_BELOW_PEAK_DB = 28  # "tem voz" = até 28 dB abaixo do volume típico da voz
+SQUASHED_S = 0.07  # palavra mais curta que isso foi "espremida" pelo alinhador
+SQUASHED_SEARCH_S = 0.7  # volta no máximo isso atrás do começo da voz
+SQUASHED_MIN_SHIFT_S = 0.05
+STRONG_BELOW_PEAK_DB = 17  # voz cantando de verdade (a respiração antes da frase fica abaixo)
+
+
+def level_db(samples, sample_rate: int, hop_s: float = HOP_S):
+    """Volume (dB) de cada quadro de hop_s."""
+    import numpy as np
+
+    hop = max(1, int(sample_rate * hop_s))
+    n = len(samples) // hop
+    frames = np.asarray(samples[: n * hop], dtype=np.float32).reshape(n, hop)
+    return 20 * np.log10(np.sqrt((frames**2).mean(axis=1)) + 1e-9)
 
 
 def energy_mask(samples, sample_rate: int, hop_s: float = HOP_S):
     """Quadros (de hop_s) em que a voz isolada tem som."""
     import numpy as np
 
-    hop = max(1, int(sample_rate * hop_s))
-    n = len(samples) // hop
-    if n == 0:
+    db = level_db(samples, sample_rate, hop_s)
+    if not len(db):
         return np.zeros(0, dtype=bool)
-    frames = np.asarray(samples[: n * hop], dtype=np.float32).reshape(n, hop)
-    db = 20 * np.log10(np.sqrt((frames**2).mean(axis=1)) + 1e-9)
     return db > np.percentile(db, 95) - LEVEL_BELOW_PEAK_DB
 
 
@@ -82,8 +97,53 @@ def refine_line_starts(lines: list[Line], energy, pitch, hop_s: float = HOP_S) -
     return out, changed
 
 
+def open_squashed_starts(lines: list[Line], level, hop_s: float = HOP_S) -> tuple[list[Line], int]:
+    """Adianta linhas cujas primeiras palavras ficaram sem duração. Retorna (linhas, quantas mudaram)."""
+    import numpy as np
+
+    level = np.asarray(level)
+    if not len(level):
+        return list(lines), 0
+    strong = level >= np.percentile(level, 95) - STRONG_BELOW_PEAK_DB
+    out: list[Line] = []
+    changed = 0
+    for ln in lines:
+        squashed = 0
+        while squashed < len(ln.words) and ln.words[squashed].end - ln.words[squashed].start < SQUASHED_S:
+            squashed += 1
+        i = round(ln.start / hop_s)
+        if squashed in (0, len(ln.words)) or i > len(strong):
+            out.append(ln)
+            continue
+        floor = max(out[-1].end if out else 0.0, ln.start - SQUASHED_SEARCH_S)
+        while i > 0 and i * hop_s > floor and strong[i - 1]:
+            i -= 1
+        target = round(i * hop_s, 3)
+        # chegou ao limite sem achar silêncio: a voz vem emendada, não dá para saber onde a linha começa
+        if target <= floor + 2 * hop_s or ln.start - target < SQUASHED_MIN_SHIFT_S:
+            out.append(ln)
+            continue
+        count = squashed + 1  # as espremidas dividem o espaço com a primeira palavra normal
+        step = (ln.words[squashed].end - target) / count
+        opened = [
+            w.model_copy(update={"start": round(target + k * step, 3), "end": round(target + (k + 1) * step, 3)})
+            for k, w in enumerate(ln.words[:count])
+        ]
+        words = [*opened, *ln.words[count:]]
+        out.append(ln.model_copy(update={"words": words, "start": words[0].start, "end": words[-1].end}))
+        changed += 1
+    return out, changed
+
+
 def refine_from_files(lines: list[Line], vocals: Path, melody: Melody) -> tuple[list[Line], int]:
+    import numpy as np
     import soundfile as sf
 
     audio, sr = sf.read(str(vocals), dtype="float32", always_2d=True)
-    return refine_line_starts(lines, energy_mask(audio.mean(axis=1), sr), pitch_mask(melody))
+    mono = audio.mean(axis=1)
+    lines, moved = refine_line_starts(lines, energy_mask(mono, sr), pitch_mask(melody))
+    level = level_db(mono, sr)
+    if len(level):
+        level = np.convolve(level, np.ones(5) / 5, "same")  # média de 50 ms: ignora estalos
+    lines, opened = open_squashed_starts(lines, level)
+    return lines, moved + opened
