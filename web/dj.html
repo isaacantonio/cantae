@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Cantaê! — Modo DJ</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="dj-page">
+  <header class="top">
+    <div class="brand-wrap"><div class="brand">Canta<span>ê!</span></div><span class="tagline">Sua voz, sua vez.</span></div>
+    <nav><a href="/dj.html" class="active">Modo DJ</a><a href="/">Jogar</a><a href="/ranking.html">Ranking</a><a href="/prep.html">Músicas</a><a href="/mictest.html">Teste de microfone</a></nav>
+  </header>
+  <main class="dj">
+    <section class="panel dj-player" aria-label="Reprodutor">
+      <div class="dj-cover" id="cover"><span>♫</span></div>
+      <h1 id="title">Modo DJ</h1>
+      <div class="muted dj-artist" id="artist"></div>
+      <div class="dj-seek">
+        <span id="now">0:00</span>
+        <input type="range" id="seek" min="0" max="0" step="0.1" value="0" aria-label="Posição na música" disabled>
+        <span id="total">0:00</span>
+      </div>
+      <div class="dj-buttons">
+        <button type="button" id="btn-prev" class="dj-round" title="Voltar" aria-label="Voltar" disabled><svg viewBox="0 0 24 24"><path d="M6 5h2.6v14H6zM19 5v14L9.6 12z"/></svg></button>
+        <button type="button" id="btn-play" class="dj-round dj-main" title="Tocar" aria-label="Tocar" disabled>
+          <svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15L20 12z"/></svg>
+          <svg viewBox="0 0 24 24" class="i-pause"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
+        </button>
+        <button type="button" id="btn-next" class="dj-round" title="Avançar" aria-label="Avançar" disabled><svg viewBox="0 0 24 24"><path d="M15.4 5H18v14h-2.6zM5 5v14l9.4-7z"/></svg></button>
+      </div>
+      <div class="dj-options">
+        <div class="mode-switch" role="radiogroup" aria-label="Ordem">
+          <label><input type="radio" name="order" value="order" checked> Em ordem</label>
+          <label><input type="radio" name="order" value="shuffle"> Aleatório</label>
+        </div>
+        <div class="mode-switch" role="radiogroup" aria-label="Voz">
+          <label><input type="radio" name="voice" value="on" checked> Com voz</label>
+          <label><input type="radio" name="voice" value="off"> Só instrumental</label>
+        </div>
+        <label class="dj-volume">Volume <input type="range" id="volume" min="0" max="100" value="100"></label>
+      </div>
+      <p class="muted dj-msg" id="msg" role="status"></p>
+    </section>
+    <aside class="panel dj-list" aria-label="Faixas">
+      <div class="dj-list-head"><h2>Faixas</h2><span class="muted" id="count"></span></div>
+      <input type="search" id="search" placeholder="Buscar música ou cantor" aria-label="Buscar faixa">
+      <div class="dj-tracks" id="tracks"></div>
+      <div class="dj-upnext" id="upnext"></div>
+    </aside>
+  </main>
+  <script type="module" src="/js/dj.js"></script>
+</body>
+</html>

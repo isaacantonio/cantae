@@ -17,6 +17,7 @@
 - **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro, Lá-lá-lá…).
 - **Versão curta**: na hora de cantar, escolha Completa ou Curta. A curta começa normalmente e termina no fim do refrão que deixa cerca de 2 minutos de canto, com a música sumindo aos poucos. O refrão é achado pela própria letra (o trecho que mais se repete), e dá para mudar o ponto final com ✂ na página Músicas.
 - **Modo treino**: canta sem valer ranking, com a voz original de guia (liga/desliga e volume).
+- **Modo DJ**: toca a biblioteca inteira, em ordem ou aleatoriamente, com ou sem a voz original. Dá para pausar, voltar, avançar e escolher a faixa.
 - **Linha de afinação no palco**: mostra a melodia e onde a sua voz está (tecla `L`).
 - **Letra no tempo certo**: na preparação, o início de cada linha é conferido com o momento em que a voz original começa. Na página Músicas dá para deslocar a letra toda, ajustar cada linha em décimos de segundo, marcar no ritmo com a barra de espaço, usar **✨ Acertar pela voz**, refazer o alinhamento ou apagar a música.
 - **Celular como controle**: escolha quem canta e a música pelo celular via QR code; dá para trocar o celular que controla a qualquer momento.
@@ -115,6 +116,7 @@ Abra no Chrome:
 |---|---|---|
 | Jogo | http://127.0.0.1:8765/ | Sessões de karaokê |
 | Músicas | http://127.0.0.1:8765/prep.html | Adicionar músicas, ajustar a letra, refazer ou apagar |
+| Modo DJ | http://127.0.0.1:8765/dj.html | Deixar as músicas tocando sozinhas, em ordem ou aleatório |
 | Ranking | http://127.0.0.1:8765/ranking.html | Pódio, ranking geral, recordes por música e limpar ranking |
 | Teste de microfone | http://127.0.0.1:8765/mictest.html | Conferir captura, ruído e atraso |
 
