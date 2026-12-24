@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import functools
 import os
+import sys
 from pathlib import Path
+
+if sys.platform == "darwin":
+    # No Mac, o PyTorch e o CTranslate2 trazem cada um a sua cópia do OpenMP; sem isto, a segunda derruba o programa.
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 
 @functools.cache

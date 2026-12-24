@@ -43,21 +43,31 @@ Todo o processamento de IA roda localmente, com modelos gratuitos e de código a
 
 | Item | Mínimo | Recomendado |
 |---|---|---|
-| Sistema operacional | Windows 10 ou 11, 64 bits | Windows 11, 64 bits |
+| Sistema operacional | Windows 10 ou 11 (64 bits), macOS 14 ou mais novo com chip Apple | Windows 11, 64 bits |
 | Navegador | Google Chrome atualizado | Google Chrome atualizado |
-| Processador | 4 núcleos, x64 | 8 núcleos |
+| Processador | 4 núcleos, x64 ou Apple M1 | 8 núcleos |
 | Memória | 8 GB | 16 GB ou mais |
 | Placa de vídeo | Não obrigatória (CPU) | NVIDIA com CUDA e 6 GB |
 | Armazenamento livre | 10 GB + ~100 MB por música | 20 GB ou mais |
 | Áudio | Microfone e saída para caixa de som | Saída por cabo |
 
-Sem placa de vídeo NVIDIA tudo funciona, porém a preparação e a verificação de palavras ficam mais lentas.
+Sem placa de vídeo NVIDIA (o caso dos Macs) tudo funciona, porém a preparação e a verificação de palavras ficam mais lentas.
 
 ## 🚀 Instalação
 
 ### Jeito fácil (Windows)
 
 Dê dois cliques em **`Instalar Cantae.bat`**. Ele instala o [uv](https://docs.astral.sh/uv/) e o [ffmpeg](https://ffmpeg.org/) pelo `winget`, baixa o Python e as bibliotecas de IA (cerca de 4 GB, de 10 a 30 minutos na primeira vez) e cria na Área de Trabalho os atalhos **Cantae** e **Cantae (com celular)**. Pode rodar de novo quando quiser: o que já estiver instalado é mantido.
+
+### Jeito fácil (Mac)
+
+Dê dois cliques em **`Instalar Cantae.command`**. Ele instala o [uv](https://docs.astral.sh/uv/), baixa o Python, as bibliotecas, o ffmpeg e os modelos de IA (cerca de 3 GB, de 10 a 30 minutos na primeira vez) e cria na Mesa os atalhos **Cantae** e **Cantae (com celular)**. Não precisa de Homebrew nem de senha de administrador.
+
+Se o Mac disser que não pode abrir o arquivo, abra o **Terminal**, digite `bash `, arraste o arquivo para a janela e aperte Enter. Na primeira rodada, permita o uso do **microfone** no Chrome.
+
+### Levar para outro computador, com as músicas
+
+Copie a pasta do projeto inteira, incluindo `data/`, com o Cantaê! fechado, e rode o instalador do sistema no computador novo. As músicas são as mesmas no Windows e no Mac. A pasta do Python (`~/.cantae`) não serve em outro computador: quem a monta é o instalador.
 
 ### Manual
 
@@ -84,7 +94,7 @@ Na primeira preparação, os modelos de IA (~1 GB) são baixados automaticamente
 
 ## ▶️ Uso
 
-No Windows, dê dois cliques em **`Iniciar Cantae.bat`**: ele inicia o servidor numa janela própria e abre o Chrome. Feche essa janela para parar.
+No Windows, dê dois cliques em **`Iniciar Cantae.bat`**: ele inicia o servidor numa janela própria e abre o Chrome. Feche essa janela para parar. No Mac, o equivalente é o **`Iniciar Cantae.command`**.
 
 Ou, pelo terminal:
 

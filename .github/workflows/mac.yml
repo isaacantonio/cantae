@@ -1,0 +1,50 @@
+# Instala e abre o Cantaê! num Mac de verdade, do mesmo jeito que o usuário faz.
+name: mac
+on:
+  workflow_dispatch:
+  push:
+    paths: ["*.command", "cantae/prep/ai.py", "pyproject.toml", "uv.lock", ".github/workflows/mac.yml"]
+jobs:
+  instalar:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      PYTHONFAULTHANDLER: "1"
+      CANTAE_ATALHOS: ${{ github.workspace }}/atalhos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Instalar
+        run: |
+          brew uninstall --ignore-dependencies ffmpeg 2>/dev/null || true
+          mkdir -p "$CANTAE_ATALHOS"
+          ./Instalar\ Cantae.command < /dev/null
+          find "$HOME/.cantae/venv" -name "lib*omp*.dylib" -exec ls -la {} +
+          ls -la "$CANTAE_ATALHOS"; cat "$CANTAE_ATALHOS"/*.command
+      - name: Testes do servidor
+        run: PATH="$HOME/.cantae/bin:$PATH" "$HOME/.cantae/venv/bin/python" -m pytest -q
+      - name: Preparar uma gravação do começo ao fim
+        run: |
+          export PATH="$HOME/.cantae/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          say -o fala.aiff "The quick brown fox jumps over the lazy dog. Every good singer needs a little time to practice."
+          "$HOME/.cantae/venv/bin/python" -X faulthandler - <<'PY'
+          from pathlib import Path
+          from cantae.prep.download import fetch_audio
+          from cantae.prep.lyrics_ai import transcribe_text
+          from cantae.prep.separate import separate
+          from cantae.prep.steps import RealSteps
+          f = fetch_audio("fala.aiff", Path("w"))
+          inst, voz = separate(f.wav, Path("w"))
+          print(f.duration_s, transcribe_text(voz, "en"))
+          s = RealSteps()
+          linhas = s.align(voz, ["The quick brown fox jumps over the lazy dog", "Every good singer needs a little time to practice"], "en")
+          print([(l.start, l.end, l.text) for l in linhas])
+          m = s.melody(voz)
+          print("melodia", len(m.hz))
+          assert len(linhas) == 2 and linhas[0].start < linhas[1].start and len(m.hz) > 0
+          PY
+      - name: Abrir pelo atalho
+        run: |
+          "$CANTAE_ATALHOS/Cantae.command" < /dev/null > servidor.log 2>&1 &
+          for i in $(seq 60); do curl -fs http://127.0.0.1:8765/api/config && break; sleep 1; done
+          curl -fs http://127.0.0.1:8765/api/songs; curl -fs http://127.0.0.1:8765/ | head -5
+          cat servidor.log
