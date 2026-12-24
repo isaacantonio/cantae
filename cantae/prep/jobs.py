@@ -27,6 +27,8 @@ from cantae.library import (
 )
 from cantae.prep.download import Fetched
 
+SAVE_TRIES = 10
+SAVE_RETRY_S = 0.1
 STATES = ("queued", "downloading", "separating", "awaiting_lyrics", "aligning", "done", "error")
 RUNNING = ("downloading", "separating", "aligning")
 KEEP_FINISHED = 30  # jobs concluídos que continuam na lista
@@ -128,6 +130,7 @@ class JobQueue:
         self._jobs: dict[str, Job] = {}
         self._pending: deque[str] = deque()
         self._lock = threading.Lock()
+        self._save_lock = threading.Lock()
         self._wake = threading.Event()
         self._store = work_dir / "jobs.json"
         # Quando devolve True (alguém cantando), a preparação espera antes das etapas pesadas,
@@ -135,6 +138,8 @@ class JobQueue:
         self.busy: Callable[[], bool] | None = None
         self.busy_poll_s = 2.0
         self._load()
+        if self._pending:
+            self._wake.set()  # retoma sozinha o que ficou na fila ao fechar
         if autostart:
             threading.Thread(target=self._loop, daemon=True, name="cantae-prep").start()
 
@@ -231,12 +236,23 @@ class JobQueue:
 
     # ---------- persistência ----------
     def _save(self) -> None:
-        with self._lock:
-            data = {"jobs": [j.to_store() for j in self._jobs.values()], "pending": list(self._pending)}
-        self._store.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self._store.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self._store)
+        """Guarda a fila no disco. Uma falha aqui nunca derruba a preparação: a próxima gravação põe em dia."""
+        with self._save_lock:  # a página e a preparação gravam o mesmo arquivo
+            with self._lock:
+                data = {"jobs": [j.to_store() for j in self._jobs.values()], "pending": list(self._pending)}
+            text = json.dumps(data, ensure_ascii=False, indent=1)
+            tmp = self._store.with_suffix(".tmp")
+            for attempt in range(SAVE_TRIES):
+                try:
+                    self._store.parent.mkdir(parents=True, exist_ok=True)
+                    tmp.write_text(text, encoding="utf-8")
+                    tmp.replace(self._store)
+                    return
+                except OSError:  # no Windows, antivírus ou outro programa lendo recusa a troca por um instante
+                    if attempt == SAVE_TRIES - 1:
+                        traceback.print_exc()
+                    else:
+                        time.sleep(SAVE_RETRY_S)
 
     def _load(self) -> None:
         """Retoma a fila depois de o servidor fechar: nada se perde."""

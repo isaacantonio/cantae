@@ -1,3 +1,5 @@
+import json
+import time
 from pathlib import Path
 
 from cantae.library import Line, Melody, Word, load_song
@@ -168,3 +170,42 @@ def test_guess_artist_title():
     assert guess_artist_title("Artista - Música (Official Video)", "x") == ("Artista", "Música")
     assert guess_artist_title("Música [Lyrics]", "Artista - Topic") == ("Artista", "Música")
     assert guess_artist_title("Música (Clipe Oficial)", None) == (None, "Música")
+
+
+def _deny_replace(monkeypatch, times):
+    """Simula o Windows recusando a troca do arquivo (antivírus ou outro programa lendo)."""
+    real, left = Path.replace, [times]
+
+    def replace(self, target):
+        if self.name == "jobs.tmp" and left[0] > 0:
+            left[0] -= 1
+            raise PermissionError(5, "Acesso negado")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+
+
+def test_store_survives_a_brief_denied_write(tmp_path, monkeypatch):
+    q = JobQueue(tmp_path / "library", tmp_path / "tmp", FakeSteps(), autostart=False)
+    _deny_replace(monkeypatch, 2)
+    job = q.submit("https://youtu.be/x")
+    saved = json.loads((tmp_path / "tmp" / "jobs.json").read_text(encoding="utf-8"))
+    assert [j["id"] for j in saved["jobs"]] == [job.id]
+
+
+def test_queue_keeps_running_when_the_store_cannot_be_written(tmp_path, monkeypatch):
+    monkeypatch.setattr("cantae.prep.jobs.SAVE_RETRY_S", 0, raising=False)
+    q = JobQueue(tmp_path / "library", tmp_path / "tmp", FakeSteps(), autostart=False)
+    _deny_replace(monkeypatch, 10**6)
+    a, b = q.submit("https://youtu.be/a"), q.submit("https://youtu.be/b")
+    q.run_pending()
+    assert (a.state, b.state) == ("awaiting_lyrics", "awaiting_lyrics")
+
+
+def test_restored_queue_starts_by_itself(settings):
+    job = make_queue(settings, FakeSteps()).submit("https://youtu.be/x")  # fechado antes de processar
+    q = JobQueue(settings.library_dir, settings.temp_dir / "prep", FakeSteps())
+    deadline = time.monotonic() + 3
+    while q.get(job.id).state != "awaiting_lyrics" and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert q.get(job.id).state == "awaiting_lyrics"
