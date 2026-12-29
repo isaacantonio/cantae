@@ -61,6 +61,7 @@ export const api = {
     fd.append("file", file);
     return request("POST", "/api/prep/upload", fd);
   },
+  searchLyrics: (id, artist, title) => request("POST", `/api/prep/jobs/${id}/search-lyrics`, { artist, title }),
   confirmLyrics: (id, artist, title, text) => request("POST", `/api/prep/jobs/${id}/lyrics`, { artist, title, text }),
   disk: () => request("GET", "/api/system/disk"),
   setShortEnd: (id, endLine) => request("PUT", `/api/songs/${id}/short`, { endLine }),

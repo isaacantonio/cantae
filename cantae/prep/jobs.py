@@ -35,10 +35,32 @@ KEEP_FINISHED = 30  # jobs concluídos que continuam na lista
 AWAITING_MAX_AGE_S = 30 * 24 * 3600  # letra não revisada em 30 dias: descarta (cada um guarda ~50 MB)
 
 
+LYRICS_MESSAGE = {
+    "online": "Letra encontrada na internet: dê uma olhada e confirme",
+    "ai": "Letra escrita de ouvido pela IA: confira com atenção",
+}
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """Letra sugerida para a revisão e de onde ela veio."""
+
+    text: str
+    source: str  # "online" (site de letras) ou "ai" (transcrição)
+    artist: str | None = None  # nomes certos, quando o título do vídeo enganava
+    title: str | None = None
+    note: str = ""
+
+    @property
+    def message(self) -> str:
+        return self.note or LYRICS_MESSAGE[self.source]
+
+
 class PrepSteps(Protocol):
     def fetch(self, source: str, workdir: Path) -> Fetched: ...
     def separate(self, wav: Path, outdir: Path) -> tuple[Path, Path]: ...
-    def find_lyrics(self, artist: str | None, title: str, vocals: Path) -> str | None: ...
+    def find_lyrics(self, fetched: Fetched, vocals: Path) -> Suggestion | None: ...
+    def search_online(self, artist: str, title: str, duration_s: float) -> Suggestion | None: ...
     def language(self, vocals: Path) -> str: ...
     def align(self, vocals: Path, lines: list[str], language: str) -> list[Line]: ...
     def melody(self, vocals: Path) -> Melody: ...
@@ -53,6 +75,7 @@ class Job:
     title: str | None = None
     artist: str | None = None
     suggestion: str | None = None
+    lyrics_source: str | None = None  # "online" ou "ai"
     song_id: str | None = None
     lyrics: str | None = None
     fetched: Fetched | None = field(default=None, repr=False)
@@ -92,6 +115,7 @@ class Job:
             title=d.get("title"),
             artist=d.get("artist"),
             suggestion=d.get("suggestion"),
+            lyrics_source=d.get("lyricsSource"),
             song_id=d.get("songId"),
             lyrics=d.get("lyrics"),
             target_song_id=d.get("targetSongId"),
@@ -118,6 +142,7 @@ class Job:
             "title": self.title,
             "artist": self.artist,
             "suggestion": self.suggestion,
+            "lyricsSource": self.lyrics_source,
             "songId": self.song_id,
         }
 
@@ -224,6 +249,22 @@ class JobQueue:
         self._save()
         self._wake.set()
         return job
+
+    def search_lyrics(self, job_id: str, artist: str | None, title: str) -> Suggestion | None:
+        """Procura a letra de novo com os nomes corrigidos na revisão. Se não achar, a sugestão atual fica."""
+        job = self.get(job_id)
+        if job is None:
+            raise KeyError(job_id)
+        if job.state != "awaiting_lyrics":
+            raise ValueError("Este job não está aguardando letra.")
+        artist, title = (artist or "").strip(), title.strip()
+        if not artist or not title:
+            raise ValueError("Preencha o artista e o título para buscar.")
+        found = self.steps.search_online(artist, title, job.fetched.duration_s if job.fetched else 0)
+        if found:
+            self._suggest(job, found)
+            self._save()
+        return found
 
     def run_pending(self) -> None:
         """Processa tudo o que está na fila (usado pelo worker e pelos testes)."""
@@ -358,9 +399,17 @@ class JobQueue:
         self._drop_upload(job.source)  # daqui em diante a retomada não precisa mais do original
         job.message = "Buscando a letra"
         self._wait_idle(job)
-        job.suggestion = self.steps.find_lyrics(job.artist, job.title, job.vocals)
+        found = self.steps.find_lyrics(job.fetched, job.vocals)
+        if found:
+            job.artist, job.title = found.artist or job.artist, found.title or job.title
+            self._suggest(job, found)
+        else:
+            job.message = "Letra não encontrada: cole a letra"
         job.state = "awaiting_lyrics"
-        job.message = "Revise a letra e confirme" if job.suggestion else "Letra não encontrada: cole a letra"
+
+    @staticmethod
+    def _suggest(job: Job, found: Suggestion) -> None:
+        job.suggestion, job.lyrics_source, job.message = found.text, found.source, found.message
 
     def _drop_upload(self, source: str) -> None:
         """Arquivo enviado pela página já foi convertido: a cópia enviada não é mais necessária."""

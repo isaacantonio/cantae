@@ -75,11 +75,41 @@ $("jobs").addEventListener("click", async (e) => {
   editing = id;
   $("ly-artist").value = j.artist || "";
   $("ly-title").value = j.title || "";
-  $("ly-text").value = j.suggestion || "";
-  $("ly-error").textContent = j.suggestion ? "" : "Letra não encontrada automaticamente: cole a letra.";
+  showSuggestion(j);
+  $("ly-error").textContent = "";
   $("lyrics-panel").classList.remove("hidden");
   $("lyrics-panel").scrollIntoView({ behavior: "smooth" });
 });
+
+const LYRICS_SOURCE = { online: ["🌐 Da internet", "ok"], ai: ["🤖 Escrita pela IA", "warn"] };
+let suggested = "";
+
+/** Preenche a letra sugerida e diz de onde ela veio. */
+function showSuggestion(j) {
+  suggested = j.suggestion || "";
+  $("ly-text").value = suggested;
+  const [label, cls] = LYRICS_SOURCE[j.lyricsSource] || ["", ""];
+  $("ly-source").textContent = label;
+  $("ly-source").className = `pill ${cls}${label ? "" : " hidden"}`;
+  $("ly-note").textContent = j.message || "";
+}
+
+$("ly-search").onclick = async () => {
+  const typed = $("ly-text").value.trim();
+  if (typed && typed !== suggested.trim() && !confirm("Você mudou a letra. Trocar pelo que for encontrado na internet?")) return;
+  const id = editing;
+  $("ly-search").disabled = true;
+  $("ly-error").textContent = "";
+  $("ly-note").textContent = "Buscando…";
+  try {
+    const j = await api.searchLyrics(id, $("ly-artist").value, $("ly-title").value);
+    if (editing === id) showSuggestion(j);
+  } catch (err) {
+    if (editing === id) $("ly-note").textContent = err.message;
+  } finally {
+    $("ly-search").disabled = false;
+  }
+};
 
 $("ly-confirm").onclick = async () => {
   try {

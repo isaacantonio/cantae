@@ -2,9 +2,11 @@ import json
 import time
 from pathlib import Path
 
+import pytest
+
 from cantae.library import Line, Melody, Word, load_song
 from cantae.prep.download import Fetched, guess_artist_title
-from cantae.prep.jobs import JobQueue
+from cantae.prep.jobs import JobQueue, Suggestion
 
 
 class FakeSteps:
@@ -25,8 +27,11 @@ class FakeSteps:
         voc.write_bytes(b"voc")
         return inst, voc
 
-    def find_lyrics(self, artist, title, vocals):
-        return self.lyrics
+    def find_lyrics(self, fetched, vocals):
+        return Suggestion(self.lyrics, "ai") if self.lyrics else None
+
+    def search_online(self, artist, title, duration_s):
+        return Suggestion(f"letra de {title}", "online") if artist == "Artista" else None
 
     def language(self, vocals):
         return "pt"
@@ -209,3 +214,34 @@ def test_restored_queue_starts_by_itself(settings):
     while q.get(job.id).state != "awaiting_lyrics" and time.monotonic() < deadline:
         time.sleep(0.02)
     assert q.get(job.id).state == "awaiting_lyrics"
+
+
+def test_suggestion_tells_where_the_lyrics_came_from(settings):
+    q = make_queue(settings, FakeSteps())
+    job = q.submit("x")
+    q.run_pending()
+    assert job.to_dict()["lyricsSource"] == "ai" and "IA" in job.message
+    assert make_queue(settings, FakeSteps()).get(job.id).lyrics_source == "ai"  # sobrevive a fechar o programa
+
+
+def test_names_are_fixed_when_the_video_title_was_misleading(settings):
+    class Online(FakeSteps):
+        def find_lyrics(self, fetched, vocals):
+            return Suggestion("letra", "online", artist="Tribalistas", title="Velha Infância")
+
+    q = make_queue(settings, Online())
+    job = q.submit("x")
+    q.run_pending()
+    assert (job.artist, job.title, job.lyrics_source) == ("Tribalistas", "Velha Infância", "online")
+
+
+def test_search_lyrics_again_with_the_names_typed_in_the_review(settings):
+    q = make_queue(settings, FakeSteps(lyrics=None))
+    job = q.submit("x")
+    q.run_pending()
+    assert q.search_lyrics(job.id, "Artista", "Certa").text == "letra de Certa"
+    assert (job.suggestion, job.lyrics_source) == ("letra de Certa", "online")
+    assert q.search_lyrics(job.id, "Ninguém", "Nada") is None
+    assert job.suggestion == "letra de Certa"  # não achar não apaga o que já havia
+    with pytest.raises(ValueError):
+        q.search_lyrics(job.id, " ", "Certa")

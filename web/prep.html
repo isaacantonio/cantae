@@ -34,10 +34,14 @@
 
     <section class="panel hidden" id="lyrics-panel">
       <h2>Revisar a letra</h2>
-      <p class="muted">Uma linha da letra por linha do texto. Linhas em branco são ignoradas.</p>
+      <p class="muted">Uma linha da letra por linha do texto. Linhas em branco são ignoradas. Veio errada? Corrija o artista e o título e busque de novo, ou cole a letra certa inteira.</p>
       <div class="row">
         <label>Artista <input id="ly-artist"></label>
         <label>Título <input id="ly-title"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="secondary mini" id="ly-search" title="Procura a letra pronta na internet com o artista e o título acima">🔎 Buscar letra de novo</button>
+        <span class="pill hidden" id="ly-source"></span> <span class="muted" id="ly-note"></span>
       </div>
       <p></p>
       <textarea id="ly-text"></textarea>

@@ -75,6 +75,17 @@ def test_round_holds_the_prep_queue_until_it_ends(settings):
     assert c.post("/api/rounds", json={"songId": "nao-existe"}).status_code == 404
 
 
+def test_search_lyrics_endpoint(settings):
+    c, jobs = client(settings)
+    jid = c.post("/api/prep/jobs", json={"source": "x"}).json()["id"]
+    jobs.run_pending()
+    url = f"/api/prep/jobs/{jid}/search-lyrics"
+    assert c.post(url, json={"artist": "Artista", "title": "Certa"}).json()["suggestion"] == "letra de Certa"
+    assert c.post(url, json={"artist": "Ninguém", "title": "Nada"}).status_code == 404
+    assert c.post(url, json={"artist": "", "title": "Certa"}).status_code == 400
+    assert c.post("/api/prep/jobs/nada/search-lyrics", json={"artist": "A", "title": "B"}).status_code == 404
+
+
 def test_results_are_saved(settings):
     c, _ = client(settings)
     c.post("/api/results", json={"name": "Ana", "songId": "a-b", "total": 900})

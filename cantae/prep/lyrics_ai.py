@@ -29,11 +29,15 @@ def _stable_ts():
     return stable_whisper.load_model(whisper_model_name(), device=device)
 
 
+# Canto engana a detecção de idioma num trecho só: decide pela maioria de vários trechos.
+LANGUAGE_VOTE = {"language_detection_segments": 6, "language_detection_threshold": 0.9}
+
+
 def transcribe_text(audio: Path, language: str | None = None) -> tuple[str, str]:
     """Transcreve sem dicas de letra. Retorna (idioma, texto com uma linha por segmento)."""
     with _lock:
         segments, info = _faster_whisper().transcribe(
-            str(audio), language=language, beam_size=1, vad_filter=False, condition_on_previous_text=False
+            str(audio), language=language, beam_size=5, condition_on_previous_text=False, **LANGUAGE_VOTE
         )
         text = "\n".join(s.text.strip() for s in segments if s.text.strip())
     return info.language, text
@@ -41,7 +45,7 @@ def transcribe_text(audio: Path, language: str | None = None) -> tuple[str, str]
 
 def detect_language(audio: Path) -> str:
     with _lock:
-        _segments, info = _faster_whisper().transcribe(str(audio), beam_size=1)
+        _segments, info = _faster_whisper().transcribe(str(audio), **LANGUAGE_VOTE)
     return info.language
 
 

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from cantae.library import VOCALS_FILE, list_songs, load_song, save_song, song_dir
+from cantae.lrc import LyricsSiteDown
 from cantae.prep.jobs import JobQueue
 from cantae.prep.timing import shift_lines
 from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_results
@@ -34,6 +35,11 @@ class LyricsIn(BaseModel):
     artist: str | None = None
     title: str
     text: str
+
+
+class LyricsSearchIn(BaseModel):
+    artist: str | None = None
+    title: str
 
 
 class SyncIn(BaseModel):
@@ -195,6 +201,20 @@ def create_app(settings: Settings | None = None, jobs=None, lan: bool | None = N
             raise HTTPException(404, "Job não encontrado")
         except ValueError as e:
             raise HTTPException(400, str(e))
+
+    @app.post("/api/prep/jobs/{job_id}/search-lyrics")
+    def search_lyrics(job_id: str, body: LyricsSearchIn) -> dict:
+        try:
+            found = jobs.search_lyrics(job_id, body.artist, body.title)
+        except KeyError:
+            raise HTTPException(404, "Job não encontrado")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except LyricsSiteDown:
+            raise HTTPException(503, "O site de letras não respondeu. Confira a internet e tente de novo.")
+        if not found:
+            raise HTTPException(404, "Letra não encontrada com esses nomes. Confira a escrita ou cole a letra.")
+        return jobs.get(job_id).to_dict()
 
     @app.delete("/api/prep/jobs/{job_id}")
     def discard_job(job_id: str) -> dict:

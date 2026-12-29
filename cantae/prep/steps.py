@@ -5,8 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from cantae.library import Line, Melody
-from cantae.lrc import lrc_to_text, search_lrclib
+from cantae.lrc import LyricsSiteDown, OnlineLyrics, find_online, same_names
 from cantae.prep.download import Fetched, fetch_audio
+from cantae.prep.jobs import Suggestion
+
+OTHER_LENGTH = "A letra é de uma gravação com outra duração: confira se há partes a mais ou a menos"
 
 
 class RealSteps:
@@ -18,16 +21,29 @@ class RealSteps:
 
         return separate(wav, outdir)
 
-    def find_lyrics(self, artist: str | None, title: str, vocals: Path) -> str | None:
-        found = search_lrclib(artist, title)
-        if found:
-            if found.synced:
-                return lrc_to_text(found.synced)
-            return found.plain
+    def find_lyrics(self, fetched: Fetched, vocals: Path) -> Suggestion | None:
+        note = ""
+        try:
+            found = find_online(
+                fetched.artist, fetched.title, video_title=fetched.video_title, uploader=fetched.uploader, duration_s=fetched.duration_s
+            )
+            if found:
+                keep = same_names(fetched.artist, fetched.title, found)  # o nome do vídeo já estava certo
+                return self._online(found, artist=None if keep else found.artist, title=None if keep else found.title)
+        except LyricsSiteDown:
+            note = "O site de letras não respondeu, então a IA escreveu de ouvido: use “Buscar letra de novo”"
         from cantae.prep.lyrics_ai import transcribe_text
 
         _lang, text = transcribe_text(vocals)
-        return text or None
+        return Suggestion(text, "ai", note=note) if text else None
+
+    def search_online(self, artist: str, title: str, duration_s: float) -> Suggestion | None:
+        found = find_online(artist, title, duration_s=duration_s)
+        return self._online(found) if found else None
+
+    @staticmethod
+    def _online(found: OnlineLyrics, artist: str | None = None, title: str | None = None) -> Suggestion:
+        return Suggestion(found.text, "online", artist=artist, title=title, note="" if found.same_length else OTHER_LENGTH)
 
     def language(self, vocals: Path) -> str:
         from cantae.prep.lyrics_ai import detect_language

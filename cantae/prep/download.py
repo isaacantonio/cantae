@@ -24,6 +24,8 @@ class Fetched:
     artist: str | None
     thumbnail: Path | None
     duration_s: float
+    video_title: str | None = None  # como está no YouTube, para procurar a letra
+    uploader: str | None = None
 
 
 def guess_artist_title(video_title: str, uploader: str | None) -> tuple[str | None, str]:
@@ -78,7 +80,7 @@ def is_url(source: str) -> bool:
 
 def fetch_audio(source: str, workdir: Path) -> Fetched:
     workdir.mkdir(parents=True, exist_ok=True)
-    thumbnail = None
+    thumbnail = video_title = uploader = None
     if is_url(source):
         from yt_dlp import YoutubeDL
 
@@ -97,6 +99,7 @@ def fetch_audio(source: str, workdir: Path) -> Fetched:
                 original = Path(ydl.prepare_filename(info))
         except Exception as exc:  # yt-dlp lança vários tipos
             raise RuntimeError(f"Não foi possível baixar o link: {exc}") from exc
+        video_title, uploader = info.get("title"), info.get("uploader")
         artist = info.get("artist") or info.get("creator")
         title = info.get("track")
         if not title:
@@ -113,11 +116,14 @@ def fetch_audio(source: str, workdir: Path) -> Fetched:
         if not original.is_file():
             raise RuntimeError(f"Arquivo não encontrado: {source}")
         artist, title = guess_artist_title(original.stem, None)
+        video_title = original.stem
 
     wav = to_wav(original, workdir / "audio.wav")
     duration = wav_duration(wav)
     check_duration(duration)
-    return Fetched(wav=wav, title=title, artist=artist, thumbnail=thumbnail, duration_s=duration)
+    return Fetched(
+        wav=wav, title=title, artist=artist, thumbnail=thumbnail, duration_s=duration, video_title=video_title, uploader=uploader
+    )
 
 
 MAX_DURATION_S = 15 * 60
