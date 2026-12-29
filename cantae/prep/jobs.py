@@ -31,6 +31,7 @@ SAVE_TRIES = 10
 SAVE_RETRY_S = 0.1
 STATES = ("queued", "downloading", "separating", "awaiting_lyrics", "aligning", "done", "error")
 RUNNING = ("downloading", "separating", "aligning")
+CHECK_TIMING = "Pronta, mas a letra pode estar fora do tempo: confira em “Prévia e ajustes”"
 KEEP_FINISHED = 30  # jobs concluídos que continuam na lista
 AWAITING_MAX_AGE_S = 30 * 24 * 3600  # letra não revisada em 30 dias: descarta (cada um guarda ~50 MB)
 
@@ -435,6 +436,10 @@ class JobQueue:
         lines = [l.strip() for l in job.lyrics.splitlines() if l.strip()]
         language = self.steps.language(job.vocals)
         aligned = self.steps.align(job.vocals, lines, language)
+        doubtful = False
+        if fix_lost := getattr(self.steps, "fix_lost", None):
+            job.message = "Conferindo o tempo das linhas"
+            aligned, doubtful = fix_lost(job.vocals, aligned, language, job.artist, job.title)
         job.message = "Extraindo a melodia"
         melody = self.steps.melody(job.vocals)
         refine = getattr(self.steps, "refine", None)
@@ -471,5 +476,5 @@ class JobQueue:
             self.library_dir,
         )
         job.song_id = song_id
-        job.state, job.message = "done", "Pronta"
+        job.state, job.message = "done", CHECK_TIMING if doubtful else "Pronta"
         shutil.rmtree(self.work_dir / job.id, ignore_errors=True)

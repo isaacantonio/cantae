@@ -10,7 +10,7 @@
 
 - **Preparação automática de músicas**: link do YouTube ou arquivo (mp3, wav, m4a), com fila de processamento que continua de onde parou se o computador for desligado.
 - **Separação de voz e instrumental** com IA (Demucs).
-- **Letra sincronizada palavra a palavra**: busca no [LRCLIB](https://lrclib.net) a partir do nome do vídeo, inserção manual ou, em último caso, transcrição por IA, com alinhamento por IA. Na revisão, a página diz de onde a letra veio e permite corrigir o artista e o título e buscar de novo.
+- **Letra sincronizada palavra a palavra**: busca no [LRCLIB](https://lrclib.net) a partir do nome do vídeo, inserção manual ou, em último caso, transcrição por IA, com alinhamento por IA. Linhas que a IA joga para longe são refeitas com a ajuda dos tempos do site, e a página avisa quando vale conferir o tempo. Na revisão, a página diz de onde a letra veio e permite corrigir o artista e o título e buscar de novo.
 - **Pontuação ao vivo, até 1000 pts**: tempo (700 pts) + afinação (300 pts). A afinação ignora a oitava e tolera pequenas variações.
 - **Ranking com biblioteca de jogadores**: quem volta a cantar soma pontos no ranking geral (vale a melhor nota de cada música). O ranking pode ser zerado a qualquer momento; o histórico anterior fica arquivado.
 - **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro…).

@@ -75,6 +75,23 @@ def _exact(item: dict, artist: str, title: str) -> bool:
     return _similar(title, item.get("trackName"), 80) and _similar(artist, item.get("artistName"), 70)
 
 
+def timed_versions(artist: str | None, title: str, client: httpx.Client | None = None) -> list[list[tuple[float, str]]]:
+    """Os cadastros desta música que trazem o tempo de cada linha (vazio se não há ou se o site não respondeu)."""
+    if not artist or not title:
+        return []
+    own = client is None
+    client = client or _new_client()
+    try:
+        found = [i for i in _query(client, {"track_name": title, "artist_name": artist}) if _exact(i, artist, title)]
+    except LyricsSiteDown:
+        return []
+    finally:
+        if own:
+            client.close()
+    versions = [[p for p in parse_lrc(i.get("syncedLyrics") or "") if p[1]] for i in found]
+    return [v for v in versions if v]
+
+
 # ---------- busca a partir do nome do vídeo ----------
 _BRACKETS = re.compile(r"[\(\[][^\)\]]*[\)\]]")
 _FEAT = re.compile(r"\b(ft|feat|part)\b\.?.*$", re.IGNORECASE)

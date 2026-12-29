@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from cantae.lrc import LyricsSiteDown, find_online, lrc_to_text, parse_lrc
+from cantae.lrc import LyricsSiteDown, find_online, lrc_to_text, parse_lrc, timed_versions
 
 
 def test_parse_lrc():
@@ -128,3 +128,19 @@ def test_find_online_warns_when_only_another_recording_exists():
 
     assert not find_online("A", "M", duration_s=456, client=_client(handler)).same_length
     assert find_online("A", "M", duration_s=890, client=_client(handler)).same_length
+
+
+def test_timed_versions_only_brings_this_song_with_line_times():
+    def handler(request):
+        return httpx.Response(200, json=[
+            {"trackName": "Música", "artistName": "Artista", "syncedLyrics": "[00:01.00]A\n[00:02.00]\n[00:03.00]B"},
+            {"trackName": "Música", "artistName": "Artista", "syncedLyrics": None},
+            {"trackName": "Outra", "artistName": "Artista", "syncedLyrics": "[00:01.00]X"},
+        ])
+
+    assert timed_versions("Artista", "Música", client=_client(handler)) == [[(1.0, "A"), (3.0, "B")]]
+    assert timed_versions(None, "Música", client=_client(handler)) == []
+
+
+def test_timed_versions_is_empty_when_the_site_is_down():
+    assert timed_versions("Artista", "Música", client=_client(lambda request: httpx.Response(503))) == []

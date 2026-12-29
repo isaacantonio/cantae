@@ -62,3 +62,31 @@ def align(vocals: Path, lines: list[str], language: str) -> list[Line]:
         text = lines[i] if len(segments) == len(lines) else seg.text.strip()
         out.append(Line(start=words[0].start, end=words[-1].end, text=text, words=words))
     return tidy_lines(out)
+
+
+def line_aligner(vocals: Path, language: str):
+    """Devolve uma função que alinha só algumas linhas, dentro de um trecho da voz (para refazer linhas perdidas)."""
+    import whisper
+
+    rate = whisper.audio.SAMPLE_RATE
+    audio = whisper.load_audio(str(vocals), rate)
+
+    def realign(lo: float, hi: float, texts: list[str]) -> list[Line] | None:
+        piece = audio[int(lo * rate) : int(hi * rate)]
+        if len(piece) < rate * 0.3:
+            return None
+        try:
+            with _lock:
+                result = _stable_ts().align(piece, "\n".join(texts), language=language, original_split=True, verbose=None)
+        except Exception:  # trecho sem fala reconhecível: quem chamou usa o tempo esperado
+            return None
+        out = []
+        for segment in result.segments if result else []:
+            words = [Word(text=w.word.strip(), start=round(lo + w.start, 3), end=round(lo + w.end, 3)) for w in segment.words if w.word.strip()]
+            if words:
+                out.append(Line(start=words[0].start, end=words[-1].end, text=" ".join(w.text for w in words), words=words))
+        if len(out) != len(texts):
+            return None
+        return tidy_lines([l.model_copy(update={"text": t}) for l, t in zip(out, texts)])
+
+    return realign

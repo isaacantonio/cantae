@@ -135,15 +135,27 @@ def open_squashed_starts(lines: list[Line], level, hop_s: float = HOP_S) -> tupl
     return out, changed
 
 
-def refine_from_files(lines: list[Line], vocals: Path, melody: Melody) -> tuple[list[Line], int]:
-    import numpy as np
+def _read_mono(vocals: Path):
     import soundfile as sf
 
     audio, sr = sf.read(str(vocals), dtype="float32", always_2d=True)
-    mono = audio.mean(axis=1)
+    return audio.mean(axis=1), sr
+
+
+def _smooth_level(mono, sample_rate: int):
+    import numpy as np
+
+    level = level_db(mono, sample_rate)
+    return np.convolve(level, np.ones(5) / 5, "same") if len(level) else level  # média de 50 ms: ignora estalos
+
+
+def voice_level(vocals: Path):
+    """Volume (dB) da voz isolada, em quadros de HOP_S."""
+    return _smooth_level(*_read_mono(vocals))
+
+
+def refine_from_files(lines: list[Line], vocals: Path, melody: Melody) -> tuple[list[Line], int]:
+    mono, sr = _read_mono(vocals)
     lines, moved = refine_line_starts(lines, energy_mask(mono, sr), pitch_mask(melody))
-    level = level_db(mono, sr)
-    if len(level):
-        level = np.convolve(level, np.ones(5) / 5, "same")  # média de 50 ms: ignora estalos
-    lines, opened = open_squashed_starts(lines, level)
+    lines, opened = open_squashed_starts(lines, _smooth_level(mono, sr))
     return lines, moved + opened

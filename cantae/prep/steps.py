@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cantae.library import Line, Melody
-from cantae.lrc import LyricsSiteDown, OnlineLyrics, find_online, same_names
+from cantae.lrc import LyricsSiteDown, OnlineLyrics, find_online, same_names, timed_versions
 from cantae.prep.download import Fetched, fetch_audio
 from cantae.prep.jobs import Suggestion
 
@@ -54,6 +54,20 @@ class RealSteps:
         from cantae.prep.lyrics_ai import align
 
         return align(vocals, lines, language)
+
+    def fix_lost(self, vocals: Path, lines: list[Line], language: str, artist: str | None, title: str) -> tuple[list[Line], bool]:
+        """Refaz linhas que o alinhador perdeu, com a ajuda dos tempos do site. O segundo valor diz se
+        ainda sobraram tantas linhas estranhas que vale a pessoa conferir."""
+        from cantae.prep.guide import Voice, best_fit, correct, needs_check
+        from cantae.prep.lyrics_ai import line_aligner
+        from cantae.prep.onsets import voice_level
+
+        voice = Voice(voice_level(vocals))
+        fit = best_fit(lines, timed_versions(artist, title), voice)
+        confirmed = fit is not None and fit.trusted
+        if confirmed:
+            lines, _ = correct(lines, fit, voice, line_aligner(vocals, language))
+        return lines, needs_check(lines, voice, confirmed)
 
     def melody(self, vocals: Path) -> Melody:
         from cantae.prep.melody import extract_melody

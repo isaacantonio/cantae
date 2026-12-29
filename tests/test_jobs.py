@@ -245,3 +245,21 @@ def test_search_lyrics_again_with_the_names_typed_in_the_review(settings):
     assert job.suggestion == "letra de Certa"  # não achar não apaga o que já havia
     with pytest.raises(ValueError):
         q.search_lyrics(job.id, " ", "Certa")
+
+
+@pytest.mark.parametrize("doubtful", [True, False])
+def test_lost_lines_are_fixed_and_doubt_is_told(settings, doubtful):
+    class Fixing(FakeSteps):
+        def fix_lost(self, vocals, lines, language, artist, title):
+            assert (language, artist, title) == ("pt", "Artista", "Música")
+            return [l.model_copy(update={"start": l.start + 0.5}) for l in lines], doubtful
+
+    q = make_queue(settings, Fixing())
+    job = q.submit("https://youtu.be/x")
+    q.run_pending()
+    q.confirm_lyrics(job.id, "Artista", "Música", "A\nB")
+    q.run_pending()
+    job = q.get(job.id)
+    assert job.state == "done"
+    assert ("confira" in job.message) == doubtful
+    assert load_song(settings.library_dir, job.song_id).lines[0].start == 0.5
