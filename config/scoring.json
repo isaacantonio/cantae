@@ -7,5 +7,6 @@
   "pitchFullSemitones": 1,
   "pitchHalfSemitones": 2.5,
   "timingPoints": 700,
-  "pitchPoints": 300
+  "pitchPoints": 300,
+  "shortMaxPoints": 500
 }

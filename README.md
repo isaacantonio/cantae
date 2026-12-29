@@ -144,7 +144,7 @@ Abra no Chrome:
 | Afinação | 0–300 | Ao vivo |
 | Palavras (bônus) | 0–300 | Ao final da música |
 
-Na **versão curta**, os pontos são proporcionais ao trecho cantado: se ela tem 75% do canto da música, vale no máximo 75% dos pontos. As medalhas e o comentário do resultado olham só a qualidade do canto.
+Na **versão curta**, a nota vai até 500 pontos em todas as músicas (na completa, até 1000), para ninguém ganhar vantagem pela música que escolheu. As medalhas e o comentário do resultado olham só a qualidade do canto.
 
 Os parâmetros ficam em [`config/scoring.json`](config/scoring.json). Para testar uma mudança, a ferramenta de calibração simula cantores (perfeito, atrasado, desafinado, metade da música, silêncio…) usando a voz original de uma música preparada:
 

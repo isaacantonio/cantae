@@ -18,6 +18,9 @@ const BRAVE = { id: "coragem", icon: "💪", title: "Coragem é tudo!", text: "S
 
 export const maxScore = (cfg) => cfg.timingPoints + cfg.pitchPoints;
 
+/** A versão curta vale o mesmo máximo em todas as músicas; a completa vale o máximo cheio. */
+export const scoreFactor = (short, cfg) => (short ? cfg.shortMaxPoints / maxScore(cfg) : 1);
+
 /**
  * @param {{timing:number, pitch:number, total:number}} r
  * @param {{timingPoints:number, pitchPoints:number}} cfg

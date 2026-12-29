@@ -46,7 +46,7 @@ def chorus_ends(lines: list[Line]) -> list[int]:
 
 
 def short_version(lines: list[Line], end_line: int | None = None) -> dict | None:
-    """Trecho da versão curta: {"endLine", "endS", "singingS", "factor"} ou None se não fizer sentido."""
+    """Trecho da versão curta: {"endLine", "endS", "singingS"} ou None se não fizer sentido."""
     sung = [i for i, l in enumerate(lines) if l.words]
     if not sung:
         return None
@@ -67,13 +67,8 @@ def short_version(lines: list[Line], end_line: int | None = None) -> dict | None
     if full_singing - singing(end_line) < MIN_SAVING_S:
         return None
 
-    def sung_time(ls: list[Line]) -> float:
-        return sum(l.end - l.start for l in ls if l.words)
-
-    factor = sung_time(lines[: end_line + 1]) / max(sung_time(lines), 1e-6)
     return {
         "endLine": end_line,
         "endS": round(lines[end_line].end + TAIL_S, 2),
         "singingS": round(singing(end_line), 1),
-        "factor": round(factor, 4),
     }

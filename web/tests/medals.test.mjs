@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cheerFor, maxScore, medalsFor } from "../js/medals.js";
+import { cheerFor, maxScore, medalsFor, scoreFactor } from "../js/medals.js";
 
-const cfg = { timingPoints: 700, pitchPoints: 300 };
+const cfg = { timingPoints: 700, pitchPoints: 300, shortMaxPoints: 500 };
 const ids = (r) => medalsFor(r, cfg).map((m) => m.id);
 
 test("max score", () => assert.equal(maxScore(cfg), 1000));
+
+test("short version is worth the same in every song", () => {
+  assert.equal(maxScore(cfg) * scoreFactor(true, cfg), 500);
+  assert.equal(maxScore(cfg) * scoreFactor(false, cfg), 1000);
+});
 
 test("great performance gets top medals, max 3", () => {
   assert.deepEqual(ids({ timing: 690, pitch: 280, total: 970 }), ["show", "tempo", "afinado"]);

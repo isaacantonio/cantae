@@ -1,6 +1,6 @@
 import { api, coverUrl, instrumentalUrl, saveResultSafe, vocalsUrl } from "./api.js";
 import { confetti, countUp } from "./confetti.js";
-import { cheerFor, maxScore, medalsFor } from "./medals.js";
+import { cheerFor, maxScore, medalsFor, scoreFactor } from "./medals.js";
 import { PitchLine } from "./pitch-line.js";
 import { AudioEngine, listInputs } from "./audio-engine.js";
 import { loadScoringConfig, loadSession, saveSession } from "./config.js";
@@ -243,7 +243,7 @@ let lastBuffer = null;
 async function startRound(songId, singer, { practice = false, short = false, guideVolume = 0.35 } = {}) {
   if (!engine.stream) await applyMic();
   const full = await api.song(songId);
-  // Versão curta: só as linhas até o fim do refrão escolhido contam, e os pontos são proporcionais.
+  // Versão curta: só as linhas até o fim do refrão escolhido contam.
   const cut = short && full.short ? full.short : null;
   const song = cut ? { ...full, lines: full.lines.slice(0, cut.endLine + 1) } : full;
   // A próxima pessoa costuma cantar a mesma música: reaproveita o áudio já decodificado.
@@ -258,7 +258,7 @@ async function startRound(songId, singer, { practice = false, short = false, gui
     practice,
     guideVolume,
     short: !!cut,
-    factor: cut ? cut.factor : 1,
+    factor: scoreFactor(!!cut, cfg),
     endS: cut ? cut.endS : null,
     scorer: new LiveScorer(song, cfg),
     renderer: new LyricsRenderer($("line-current"), $("line-next")),
@@ -363,7 +363,7 @@ async function endRound({ abort = false } = {}) {
   show("screen-result");
   const r = round;
   round = null;
-  // Medalhas e comentário olham a qualidade do canto; os pontos são proporcionais ao trecho cantado.
+  // Medalhas e comentário olham a qualidade do canto; os pontos são ajustados ao máximo da versão (completa ou curta).
   const quality = { timing: live.timing, pitch: live.pitch, total: live.total };
   const f = r.factor;
   const pts = { timing: Math.round(live.timing * f), pitch: Math.round(live.pitch * f) };
@@ -380,7 +380,7 @@ async function endRound({ abort = false } = {}) {
   $("result-rank").textContent = r.practice
     ? "Treino: esta nota não entra no ranking."
     : r.short
-      ? `Versão curta: vale até ${Math.round(maxScore(cfg) * f)} pts (${Math.round(f * 100)}% da música).`
+      ? `Versão curta: vale até ${Math.round(maxScore(cfg) * f)} pts em qualquer música.`
       : "";
   $("result-total").textContent = "0";
   if (quality.total / maxScore(cfg) >= 0.65) confetti($("confetti"));

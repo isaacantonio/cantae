@@ -17,6 +17,7 @@ def test_config_endpoint(settings):
     assert body["pitchPoints"] == 300
     assert body["timingPoints"] + body["pitchPoints"] == 1000
     assert "wordsBonusPoints" not in body
+    assert body["shortMaxPoints"] == 500
 
 
 def test_serves_web_index(settings):

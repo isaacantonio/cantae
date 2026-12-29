@@ -33,7 +33,6 @@ def test_short_version_ends_at_chorus_closest_to_two_minutes():
     # canto até o fim de cada refrão: ~53 s, ~109 s, ~136 s; o mais perto de 120 s é o 2º
     assert s["endLine"] == 11
     assert s["endS"] == lines[11].end + 2.0
-    assert abs(s["factor"] - 12 / 18) < 0.01  # todas as linhas têm a mesma duração
 
 
 def test_chorus_a_bit_after_two_minutes_is_accepted():
