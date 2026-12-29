@@ -70,6 +70,9 @@ def compute_ranking(rows: list[dict]) -> dict:
         name, song_id, total = r.get("name"), r.get("songId"), r.get("total")
         if not name or not song_id or not isinstance(total, (int, float)):
             continue
+        # Rodadas antigas tinham até 300 pts de bônus pela letra; sem ele, todas ficam na mesma escala.
+        bonus = r.get("wordsBonus")
+        total -= bonus if isinstance(bonus, (int, float)) else 0
         pid = r.get("playerId") or player_id(name)
         p = players.setdefault(pid, {"id": pid, "name": name, "best_by_song": {}, "rounds": 0})
         p["name"] = name  # nome exibido mais recente

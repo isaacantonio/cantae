@@ -21,6 +21,7 @@ from cantae.ranking import PlayerBook, archive_results, compute_ranking, read_re
 from cantae.remote import PORT as REMOTE_PORT
 from cantae.remote import RemoteHub, is_local, lan_ip, phone_may_access, qr_svg
 from cantae.results import append_result
+from cantae.rounds import Rounds
 from cantae.short import short_version
 from cantae.settings import Settings, get_settings
 
@@ -53,44 +54,14 @@ class ShortIn(BaseModel):
     endLine: int | None = None
 
 
-class VerifyIn(BaseModel):
+class RoundIn(BaseModel):
     songId: str
-    scenario: str
-    lineCount: int | None = None  # versão curta: só as primeiras linhas contam
 
 
 def _real_jobs(settings: Settings) -> JobQueue:
     from cantae.prep.steps import RealSteps
 
     return JobQueue(settings.library_dir, settings.temp_dir / "prep", RealSteps())
-
-
-def _real_verifier(settings: Settings):
-    from cantae.verify import VerifySessions
-
-    def transcribe(path, language):
-        from cantae.prep.lyrics_ai import transcribe_text
-
-        return transcribe_text(path, language)[1]
-
-    def isolate(src, dst):
-        from cantae.prep.separate import isolate_vocals
-
-        return isolate_vocals(src, dst)
-
-    def warm_up():
-        try:
-            from cantae.prep.lyrics_ai import _faster_whisper
-            from cantae.prep.separate import _model
-
-            _faster_whisper()
-            _model()
-            print("Cantaê!: modelos de verificação carregados.")
-        except Exception as exc:  # sem extra "ai" instalado, a verificação fica indisponível
-            print(f"Cantaê!: modelos de IA indisponíveis ({exc}).")
-
-    threading.Thread(target=warm_up, daemon=True).start()
-    return VerifySessions(settings.temp_dir, transcribe, isolate=isolate, bonus_points=settings.scoring()["wordsBonusPoints"])
 
 
 class CommandIn(BaseModel):
@@ -102,14 +73,14 @@ class CommandIn(BaseModel):
     short: bool = False
 
 
-def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: bool | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, jobs=None, lan: bool | None = None) -> FastAPI:
     settings = settings or get_settings()
     lan = os.environ.get("CANTAE_LAN") == "1" if lan is None else lan
     settings.ensure_dirs()
     jobs = jobs or _real_jobs(settings)
-    verifier = verifier or _real_verifier(settings)
-    if hasattr(verifier, "active"):
-        jobs.busy = verifier.active
+    rounds = Rounds()
+    jobs.busy = rounds.active
+    shutil.rmtree(settings.temp_dir / "verify", ignore_errors=True)  # gravações de versões antigas
 
     app = FastAPI(title="Cantaê!")
     app.state.settings = settings
@@ -240,25 +211,15 @@ def create_app(settings: Settings | None = None, jobs=None, verifier=None, lan: 
         free = shutil.disk_usage(settings.data_dir).free
         return {"freeGb": round(free / 1024**3, 1)}
 
-    # ---------- verificação e resultados ----------
-    @app.post("/api/verify")
-    def verify_start(body: VerifyIn) -> dict:
-        s = _song_or_404(body.songId)
-        if body.lineCount is not None and 0 < body.lineCount < len(s.lines):
-            s = s.model_copy(update={"lines": s.lines[: body.lineCount]})
-        return {"sessionId": verifier.start(s, "A" if body.scenario == "A" else "B")}
+    # ---------- rodadas e resultados ----------
+    @app.post("/api/rounds")
+    def round_start(body: RoundIn) -> dict:
+        return {"roundId": rounds.start(_song_or_404(body.songId).duration_s)}
 
-    @app.post("/api/verify/{sid}/lines/{index}")
-    async def verify_line(sid: str, index: int, request: Request) -> dict:
-        accepted = verifier.add_line(sid, index, await request.body())
-        return {"accepted": accepted}
-
-    @app.post("/api/verify/{sid}/finish")
-    def verify_finish(sid: str) -> dict:
-        try:
-            return verifier.finish(sid)
-        except KeyError:
-            raise HTTPException(404, "Sessão não encontrada")
+    @app.post("/api/rounds/{rid}/finish")
+    def round_finish(rid: str) -> dict:
+        rounds.finish(rid)
+        return {"ok": True}
 
     @app.post("/api/results")
     def results(record: dict) -> dict:

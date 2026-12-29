@@ -69,3 +69,11 @@ def test_api_results_ranking_and_clear(settings):
 def test_api_results_rejects_missing_name(settings):
     client = TestClient(create_test_app(settings))
     assert client.post("/api/results", json={"songId": "s1", "total": 1}).status_code == 400
+
+
+def test_old_word_bonus_no_longer_counts():
+    # Notas de quando a letra valia bônus (escala de 1300) entram na escala atual, de 1000.
+    rows = [{**row("Ana", "s1", 1000), "wordsBonus": 250}, row("Bia", "s1", 800), {**row("Caio", "s1", 500), "wordsBonus": None}]
+    r = compute_ranking(rows)
+    assert [(p["name"], p["total"]) for p in r["players"]] == [("Bia", 800), ("Ana", 750), ("Caio", 500)]
+    assert r["songs"][0]["best"] == {"name": "Bia", "total": 800}

@@ -2,7 +2,6 @@ from fastapi.testclient import TestClient
 
 from cantae.app import create_app
 from cantae.prep.jobs import JobQueue
-from tests.test_api import FakeVerifier
 from tests.test_jobs import FakeSteps
 
 PHONE = ("192.168.0.50", 50000)
@@ -10,7 +9,7 @@ PHONE = ("192.168.0.50", 50000)
 
 def make_app(settings, lan=True):
     jobs = JobQueue(settings.library_dir, settings.temp_dir / "prep", FakeSteps(), autostart=False)
-    return create_app(settings, jobs=jobs, verifier=FakeVerifier(), lan=lan)
+    return create_app(settings, jobs=jobs, lan=lan)
 
 
 def test_pair_returns_qr_and_token(settings):

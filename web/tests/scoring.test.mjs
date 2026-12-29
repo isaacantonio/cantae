@@ -11,7 +11,6 @@ const cfg = {
   pitchHalfSemitones: 2,
   timingPoints: 700,
   pitchPoints: 300,
-  wordsBonusPoints: 300,
 };
 
 // Duas linhas de 2 palavras; referência constante em 220 Hz durante as palavras.

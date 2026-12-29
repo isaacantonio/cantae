@@ -10,10 +10,9 @@ import soundfile as sf
 from cantae.library import Line, Melody, Song, Word, load_song, save_song
 from cantae.prep.download import check_duration
 from cantae.ranking import PlayerBook
-from cantae.verify import VerifySessions
+from cantae.rounds import Rounds
 from tests.test_api import client
 from tests.test_jobs import FakeSteps, make_queue
-from tests.test_verify import song as verify_song
 
 
 def test_prep_waits_while_someone_sings(settings):
@@ -50,14 +49,13 @@ def test_long_audio_is_refused():
         check_duration(62 * 60)
 
 
-def test_abandoned_verify_session_is_dropped(settings, monkeypatch):
-    v = VerifySessions(settings.temp_dir, lambda p, l: "", isolate=None, bonus_points=300)
-    sid = v.start(verify_song(), "B")
-    assert v.active()
+def test_abandoned_round_is_dropped(monkeypatch):
+    rounds = Rounds()
+    rounds.start(duration_s=10)
+    assert rounds.active()
     real = time.monotonic
-    monkeypatch.setattr("cantae.verify.time.monotonic", lambda: real() + 3600)
-    assert not v.active()
-    assert not (settings.temp_dir / "verify" / sid).exists()
+    monkeypatch.setattr("cantae.rounds.time.monotonic", lambda: real() + 3600)
+    assert not rounds.active()
 
 
 def test_broken_players_file_does_not_block_saving(settings):
@@ -199,19 +197,3 @@ def test_song_api_reports_short_version_and_accepts_manual_end(settings):
     assert c.put("/api/songs/r1/short", json={"endLine": 99}).status_code == 400
     c.put("/api/songs/r1/short", json={"endLine": None})
     assert c.get("/api/songs/r1").json()["short"]["endLine"] == short["endLine"]
-
-
-def test_verify_counts_only_sung_lines_in_short_version(settings):
-    _chorus_song(settings)
-
-    class Spy:
-        def start(self, song, scenario):
-            self.n = len(song.lines)
-            return "sid"
-
-    spy = Spy()
-    c, _ = client(settings, verifier=spy)
-    c.post("/api/verify", json={"songId": "r1", "scenario": "A", "lineCount": 6})
-    assert spy.n == 6
-    c.post("/api/verify", json={"songId": "r1", "scenario": "A"})
-    assert spy.n == 17

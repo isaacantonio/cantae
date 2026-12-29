@@ -21,29 +21,6 @@ def _model():
     return model
 
 
-def isolate_vocals(src: Path, dst: Path) -> Path:
-    """Isola a voz de um trecho curto, em memória (usado na verificação de palavras, cenário A)."""
-    import soundfile as sf
-    import torch
-    import torchaudio
-    from demucs.apply import apply_model
-
-    model = _model()
-    audio, sr = sf.read(str(src), dtype="float32", always_2d=True)
-    wav = torch.from_numpy(audio.T.copy())
-    if wav.shape[0] == 1:
-        wav = wav.repeat(2, 1)
-    if sr != model.samplerate:
-        wav = torchaudio.functional.resample(wav, sr, model.samplerate)
-    ref = wav.mean(0)
-    mean, std = ref.mean(), ref.std() + 1e-8
-    with torch.no_grad():
-        sources = apply_model(model, ((wav - mean) / std)[None].to(torch_device()), progress=False)[0]
-    vocals = (sources[model.sources.index("vocals")] * std + mean).mean(0)
-    sf.write(str(dst), vocals.cpu().numpy(), model.samplerate)
-    return dst
-
-
 def separate(wav: Path, outdir: Path) -> tuple[Path, Path]:
     """Retorna (instrumental, voz)."""
     cmd = [

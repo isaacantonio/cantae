@@ -131,25 +131,18 @@
     <div class="hud muted" style="font-size:14px" id="stage-keys">Espaço: pausar · N: encerrar música · Esc: sair · L: linha de afinação</div>
   </div>
 
-  <!-- Verificando / resultado -->
+  <!-- Resultado -->
   <main id="screen-result" class="hidden">
     <section class="panel result">
-      <div id="verifying">
-        <h2>Verificando palavras…</h2>
-        <div class="spinner"></div>
-      </div>
-      <div id="result" class="hidden">
+      <div id="result">
         <div class="muted" id="result-singer"></div>
         <div class="cheer" id="result-cheer"></div>
         <div class="total" id="result-total">0</div>
         <div class="medals" id="result-medals"></div>
         <div class="rank-line" id="result-rank"></div>
         <table>
-          <tr><td>Pré-pontuação</td><td><b id="result-live">0</b></td></tr>
-          <tr><td class="muted">· tempo</td><td id="result-timing">0</td></tr>
-          <tr><td class="muted">· afinação</td><td id="result-pitch">0</td></tr>
-          <tr><td>Bônus de palavras</td><td><b id="result-bonus">0</b></td></tr>
-          <tr><td class="muted">Letra acertada</td><td id="result-ratio">0%</td></tr>
+          <tr><td>Tempo</td><td><b id="result-timing">0</b></td></tr>
+          <tr><td>Afinação</td><td><b id="result-pitch">0</b></td></tr>
         </table>
         <div class="row" style="justify-content:center">
           <button id="btn-next">Próxima música</button>

@@ -7,7 +7,6 @@ import { loadScoringConfig, loadSession, saveSession } from "./config.js";
 import { LyricsRenderer, nextEntryIn } from "./lyrics-view.js";
 import { signedSemitones } from "./pitch.js";
 import { LiveScorer } from "./scoring.js";
-import { encodeWav } from "./wav.js";
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ["screen-setup", "screen-library", "screen-stage", "screen-result"];
@@ -266,8 +265,7 @@ async function startRound(songId, singer, { practice = false, short = false, gui
     pitchLine: new PitchLine($("pitch-line"), song.melody),
     latencyS,
     displayDelayS: latencyS / 2 + (song.syncOffsetMs || 0) / 1000,
-    sent: new Set(),
-    sessionId: (await api.verifyStart(songId, session.scenario || "A", cut ? song.lines.length : null)).sessionId,
+    id: (await api.roundStart(songId)).roundId,
     enteredCount: 0,
     paused: false,
     ended: false,
@@ -316,21 +314,6 @@ function onFrame(t, f) {
   }
 }
 
-function sendFinishedLines(force = false) {
-  const now = engine.currentTime();
-  round.song.lines.forEach((line, i) => {
-    if (round.sent.has(i) || !line.words.length) return;
-    const t0 = line.start + round.latencyS - 0.3;
-    const t1 = line.end + round.latencyS + 0.5;
-    if (!force && now < t1 + 0.1) return;
-    if (now < t0) return;
-    round.sent.add(i);
-    const samples = engine.takeSegment(t0, Math.min(t1, now));
-    if (samples.length < engine.sampleRate * 0.3) return;
-    api.verifyLine(round.sessionId, i, encodeWav(samples, engine.sampleRate)).catch(() => {});
-  });
-}
-
 function tick() {
   if (!round || round.ended) return;
   const t = engine.currentTime();
@@ -353,7 +336,6 @@ function tick() {
   if (gap !== null) $("next-entry").textContent = `Prepare-se… ${Math.ceil(gap)}`;
 
   $("progress").style.width = `${Math.min(100, (t / (round.endS || round.buffer.duration)) * 100)}%`;
-  sendFinishedLines();
   round.raf = requestAnimationFrame(tick);
 }
 
@@ -366,8 +348,9 @@ async function endRound({ abort = false } = {}) {
   if (round.paused) await engine.resume();
   engine.stop();
 
+  api.roundFinish(round.id).catch(() => {});
+
   if (abort) {
-    api.verifyFinish(round.sessionId).catch(() => {});
     round = null;
     openLibrary();
     return;
@@ -376,36 +359,21 @@ async function endRound({ abort = false } = {}) {
   // Avança o placar até o fim, para encerrar todas as linhas cantadas.
   round.scorer.addFrame(1e9, { voiced: false, hz: null });
   const live = round.scorer.snapshot();
-  sendFinishedLines(true);
 
   show("screen-result");
-  $("verifying").classList.remove("hidden");
-  $("result").classList.add("hidden");
-
-  let words = { ratio: 0, bonus: 0 };
-  let verified = false;
-  try {
-    words = await api.verifyFinish(round.sessionId);
-    verified = true;
-  } catch {
-    /* verificação indisponível: segue sem bônus */
-  }
   const r = round;
   round = null;
   // Medalhas e comentário olham a qualidade do canto; os pontos são proporcionais ao trecho cantado.
-  const quality = { timing: live.timing, pitch: live.pitch, ratio: words.ratio, total: live.total + words.bonus, verified };
+  const quality = { timing: live.timing, pitch: live.pitch, total: live.total };
   const f = r.factor;
-  const pts = { timing: Math.round(live.timing * f), pitch: Math.round(live.pitch * f), bonus: Math.round(words.bonus * f) };
-  const total = pts.timing + pts.pitch + pts.bonus;
+  const pts = { timing: Math.round(live.timing * f), pitch: Math.round(live.pitch * f) };
+  const total = pts.timing + pts.pitch;
   lastResult = { singer: r.singer, title: r.song.title, total, practice: r.practice };
 
   $("result-singer").textContent = `${r.singer} · ${r.song.title}${r.short ? " · versão curta" : ""}${r.practice ? " · treino" : ""}`;
   $("result-cheer").textContent = cheerFor(quality.total, cfg);
-  $("result-live").textContent = pts.timing + pts.pitch;
   $("result-timing").textContent = pts.timing;
   $("result-pitch").textContent = pts.pitch;
-  $("result-bonus").textContent = `+${pts.bonus}`;
-  $("result-ratio").textContent = `${Math.round(words.ratio * 100)}%`;
   $("result-medals").innerHTML = medalsFor(quality, cfg)
     .map((m) => `<div class="medal"><div class="icon">${m.icon}</div><b>${esc(m.title)}</b><span class="muted">${esc(m.text)}</span></div>`)
     .join("");
@@ -415,8 +383,6 @@ async function endRound({ abort = false } = {}) {
       ? `Versão curta: vale até ${Math.round(maxScore(cfg) * f)} pts (${Math.round(f * 100)}% da música).`
       : "";
   $("result-total").textContent = "0";
-  $("verifying").classList.add("hidden");
-  $("result").classList.remove("hidden");
   if (quality.total / maxScore(cfg) >= 0.65) confetti($("confetti"));
   countUp($("result-total"), total);
 
@@ -429,9 +395,6 @@ async function endRound({ abort = false } = {}) {
     scenario: session.scenario,
     timing: pts.timing,
     pitch: pts.pitch,
-    liveScore: pts.timing + pts.pitch,
-    wordsRatio: words.ratio,
-    wordsBonus: pts.bonus,
     total,
     short: r.short,
   });

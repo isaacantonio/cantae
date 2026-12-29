@@ -11,10 +11,9 @@
 - **Preparação automática de músicas**: link do YouTube ou arquivo (mp3, wav, m4a), com fila de processamento que continua de onde parou se o computador for desligado.
 - **Separação de voz e instrumental** com IA (Demucs).
 - **Letra sincronizada palavra a palavra**: busca no [LRCLIB](https://lrclib.net), inserção manual ou transcrição automática, com alinhamento por IA.
-- **Pré-pontuação ao vivo**: tempo (700 pts) + afinação (300 pts). A afinação ignora a oitava e tolera pequenas variações.
-- **Verificação de palavras ao final**: bônus de até 300 pts conforme a letra cantada.
+- **Pontuação ao vivo, até 1000 pts**: tempo (700 pts) + afinação (300 pts). A afinação ignora a oitava e tolera pequenas variações.
 - **Ranking com biblioteca de jogadores**: quem volta a cantar soma pontos no ranking geral (vale a melhor nota de cada música). O ranking pode ser zerado a qualquer momento; o histórico anterior fica arquivado.
-- **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro, Lá-lá-lá…).
+- **Resultado festivo**: contagem animada, confete, frases e medalhas engraçadas (Relógio suíço, Cantor(a) de chuveiro…).
 - **Versão curta**: na hora de cantar, escolha Completa ou Curta. A curta começa normalmente e termina no fim do refrão que deixa cerca de 2 minutos de canto, com a música sumindo aos poucos. O refrão é achado pela própria letra (o trecho que mais se repete), e dá para mudar o ponto final com ✂ na página Músicas.
 - **Modo treino**: canta sem valer ranking, com a voz original de guia (liga/desliga e volume).
 - **Modo DJ**: toca a biblioteca inteira, em ordem ou aleatoriamente, com ou sem a voz original. Dá para pausar, voltar, avançar e escolher a faixa.
@@ -25,7 +24,7 @@
 - **Dois modos de microfone**: microfone ligado só na caixa de som (o computador ouve o ambiente, com cancelamento de eco) ou microfone ligado no computador.
 - **Calibração de latência** para compensar atrasos de caixas Bluetooth.
 - **Offline durante o jogo**: internet só é usada para preparar as músicas.
-- **Privacidade**: gravações de voz são temporárias e apagadas ao fim de cada rodada.
+- **Privacidade**: a voz de quem canta é analisada na hora, no próprio navegador, e nunca é gravada.
 
 ## 🧱 Arquitetura
 
@@ -33,7 +32,7 @@
 ┌──────────────── Navegador (Chrome) ────────────────┐      ┌────────── Servidor local (Python) ──────────┐
 │ Interface do jogo · Web Audio API                  │ ◄──► │ FastAPI                                      │
 │ Reprodução · captura do microfone · pontuação      │      │ Preparação: yt-dlp, Demucs, stable-ts,       │
-│ ao vivo · gravação de trechos                      │ ───► │ torchcrepe · Verificação: faster-whisper     │
+│ ao vivo                                            │ ───► │ faster-whisper, torchcrepe                   │
 └────────────────────────────────────────────────────┘      └──────────────────────────────────────────────┘
 ```
 
@@ -51,7 +50,7 @@ Todo o processamento de IA roda localmente, com modelos gratuitos e de código a
 | Armazenamento livre | 10 GB + ~100 MB por música | 20 GB ou mais |
 | Áudio | Microfone e saída para caixa de som | Saída por cabo |
 
-Sem placa de vídeo NVIDIA (o caso dos Macs) tudo funciona, porém a preparação e a verificação de palavras ficam mais lentas.
+Sem placa de vídeo NVIDIA (o caso dos Macs) tudo funciona, porém a preparação das músicas fica mais lenta.
 
 ## 🚀 Instalação
 
@@ -80,7 +79,7 @@ cd cantae
 # Núcleo (servidor e testes)
 uv sync
 
-# Modelos de IA (necessário para preparar músicas e verificar palavras)
+# Modelos de IA (necessário para preparar músicas)
 uv sync --extra ai
 ```
 
@@ -112,7 +111,7 @@ Faça o roteiro de [docs/validacao-microfone.md](docs/validacao-microfone.md) co
 
 - **Uma música por link**: áudios com mais de 15 minutos (shows, coletâneas) são recusados.
 - **Fila de preparação**: músicas que você não quer mais podem ser descartadas na página Músicas; letras não revisadas em 30 dias são descartadas sozinhas.
-- **Preparar enquanto alguém canta**: pode, a preparação espera a música acabar para não atrapalhar a verificação de palavras.
+- **Preparar enquanto alguém canta**: pode, a preparação espera a música acabar para o computador não engasgar.
 
 ### Onde ficam os dados
 
@@ -169,7 +168,7 @@ node --test "web/tests/*.test.mjs"   # testes do navegador
 Estrutura:
 
 ```
-cantae/      servidor (API, biblioteca, preparação, verificação)
+cantae/      servidor (API, biblioteca, preparação, ranking)
 config/      parâmetros de pontuação
 tools/       ferramenta de calibração da pontuação
 web/         interface (HTML + ES modules, sem build)

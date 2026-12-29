@@ -134,7 +134,7 @@ class JobQueue:
         self._wake = threading.Event()
         self._store = work_dir / "jobs.json"
         # Quando devolve True (alguém cantando), a preparação espera antes das etapas pesadas,
-        # para não disputar a placa de vídeo com a verificação de palavras.
+        # para o computador não engasgar no meio da música.
         self.busy: Callable[[], bool] | None = None
         self.busy_poll_s = 2.0
         self._load()

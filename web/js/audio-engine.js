@@ -1,9 +1,8 @@
 // Motor de áudio: reprodução do instrumental, captura do microfone, análise por quadro,
-// gravação em buffer circular e calibração.
+// e calibração.
 import { detectPitch, rms } from "./pitch.js";
 import { findOnset } from "./calibration.js";
 
-const RING_SECONDS = 60;
 const ANALYSIS_DELAY_S = 0.023; // metade da janela de análise (2048 amostras)
 
 export async function listInputs() {
@@ -57,7 +56,6 @@ export class AudioEngine {
     this.voiceThreshold = 0.02;
     this.songStart = null; // tempo do AudioContext em que a música começou
     this.player = null;
-    this.ring = new Ring(Math.round(this.ctx.sampleRate * RING_SECONDS));
     this._frameCbs = [];
     this._timer = null;
     this._workletReady = null;
@@ -95,7 +93,6 @@ export class AudioEngine {
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.micSource.connect(this.analyser);
-    this.recorder = await this._recorderFor(this.micSource, (f, d) => this.ring.write(f, d));
     this.monitorGain = this.ctx.createGain();
     this.monitorGain.gain.value = 0;
     this.micSource.connect(this.monitorGain).connect(this.ctx.destination);
@@ -109,15 +106,14 @@ export class AudioEngine {
     this.stream = null;
     // Desliga os nós do microfone anterior: sem isso, cada troca de microfone deixa
     // um gravador antigo processando áudio (memória e processador) até fechar a página.
-    for (const node of [this.micSource, this.analyser, this.recorder, this.monitorGain]) {
+    for (const node of [this.micSource, this.analyser, this.monitorGain]) {
       try {
         node?.disconnect();
       } catch {
         /* já desligado */
       }
     }
-    if (this.recorder) this.recorder.port.onmessage = null;
-    this.micSource = this.analyser = this.recorder = this.monitorGain = null;
+    this.micSource = this.analyser = this.monitorGain = null;
   }
 
   /** Cenário B: devolve a voz do microfone para a saída (caixa de som). */
@@ -222,14 +218,6 @@ export class AudioEngine {
   /** Tempo atual da música em segundos (negativo antes de começar). */
   currentTime() {
     return this.songStart === null ? 0 : this.ctx.currentTime - this.songStart;
-  }
-
-  /** Trecho gravado do microfone entre dois tempos da música. */
-  takeSegment(t0, t1) {
-    const sr = this.ctx.sampleRate;
-    const a = Math.round((this.songStart + t0) * sr);
-    const b = Math.round((this.songStart + t1) * sr);
-    return this.ring.read(a, b);
   }
 
   /**
